@@ -1,0 +1,65 @@
+import Foundation
+
+// One request per connection: the client writes a JSON Request and shuts down its write side,
+// the agent answers with a JSON Response and closes.
+public let sharedRoot = "/Users/Shared/stagehand"
+public let socketPath = sharedRoot + "/agent.sock"
+public let agentLabel = "net.johnsolo.stagehand.agent"
+
+public struct Request: Codable {
+  public var command: String
+  public var args: [String]
+
+  public init(command: String, args: [String]) {
+    self.command = command
+    self.args = args
+  }
+}
+
+public struct Response: Codable {
+  public var ok: Bool
+  public var output: String
+
+  public init(ok: Bool, output: String) {
+    self.ok = ok
+    self.output = output
+  }
+}
+
+public func errnoText() -> String { String(cString: strerror(errno)) }
+
+public func readAll(_ descriptor: Int32) -> Data {
+  var data = Data()
+  var buffer = [UInt8](repeating: 0, count: 65536)
+
+  while true {
+    let count = read(descriptor, &buffer, buffer.count)
+    if count <= 0 { return data }
+    data.append(buffer, count: count)
+  }
+}
+
+public func writeAll(_ descriptor: Int32, _ data: Data) {
+  data.withUnsafeBytes { raw in
+    var offset = 0
+
+    while offset < raw.count {
+      let written = write(descriptor, raw.baseAddress! + offset, raw.count - offset)
+      if written <= 0 { return }
+      offset += written
+    }
+  }
+}
+
+public func withSocketAddress<Result>(_ body: (UnsafePointer<sockaddr>, socklen_t) -> Result) -> Result {
+  var address = sockaddr_un()
+  address.sun_family = sa_family_t(AF_UNIX)
+  withUnsafeMutableBytes(of: &address.sun_path) { raw in
+    for (index, byte) in socketPath.utf8.enumerated() { raw[index] = byte }
+  }
+  return withUnsafePointer(to: &address) { pointer in
+    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
+      body(generic, socklen_t(MemoryLayout<sockaddr_un>.size))
+    }
+  }
+}
