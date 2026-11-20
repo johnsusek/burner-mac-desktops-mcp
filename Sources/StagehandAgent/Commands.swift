@@ -71,7 +71,6 @@ func install(_ args: [String]) throws -> String {
   guard let bundleID = Bundle(url: source)?.bundleIdentifier else { throw CommandError("not an app bundle: \(source.path)") }
   let applications = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
   let destination = applications.appendingPathComponent(source.lastPathComponent)
-  // Asked again each time: without an AppKit run loop, isTerminated on an old answer never changes.
   NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).forEach { $0.terminate() }
 
   for _ in 0..<40 where !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty { usleep(250_000) }
@@ -109,6 +108,9 @@ func handle(_ request: Request) -> Response {
     case "shot": return Response(ok: true, output: try shot(args))
     case "install": return Response(ok: true, output: try install(args))
     case "update": return Response(ok: true, output: try update())
+    case "windows": return Response(ok: true, output: try windowList(args))
+    case "place": try place(args)
+    case "activate": try activate(args)
 
     case "move":
       try need(args, 1, "move X,Y")

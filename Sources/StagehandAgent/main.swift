@@ -33,8 +33,7 @@ func serve(_ connection: Int32) {
   var peerUID: uid_t = 0
   var peerGID: gid_t = 0
 
-  // The stage account itself may call too: allow.sh needs the agent to ask for Automation while someone is there to answer.
-  guard getpeereid(connection, &peerUID, &peerGID) == 0, peerUID == allowedUID || peerUID == getuid() else {
+  guard getpeereid(connection, &peerUID, &peerGID) == 0, peerUID == allowedUID else {
     log("refused a connection from uid \(peerUID)")
     return
   }
@@ -57,4 +56,5 @@ Thread.detachNewThread {
   }
 }
 
-dispatchMain()
+// The main run loop keeps NSWorkspace's list of running apps current.
+RunLoop.main.run()

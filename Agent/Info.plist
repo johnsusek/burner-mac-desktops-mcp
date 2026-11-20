@@ -18,7 +18,5 @@
   <string>15.0</string>
   <key>LSUIElement</key>
   <true/>
-  <key>NSAppleEventsUsageDescription</key>
-  <string>Stagehand runs scripts that set up apps for screenshots.</string>
 </dict>
 </plist>

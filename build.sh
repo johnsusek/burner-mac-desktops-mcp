@@ -16,7 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN/StagehandAgent" "$APP/Contents/MacOS/"
 cp "$DIR/Agent/Info.plist" "$APP/Contents/"
-codesign --force --options runtime --entitlements "$DIR/Agent/Agent.entitlements" --sign "$IDENTITY" "$APP"
+codesign --force --options runtime --sign "$IDENTITY" "$APP"
 codesign --force --options runtime --sign "$IDENTITY" "$BIN/stagehand"
 
 mkdir -p "$HOME/.local/bin"
@@ -29,9 +29,10 @@ mkdir -p "$SHARED/drop"
 chmod 1777 "$SHARED"
 rm -rf "$SHARED/StagehandAgent.app"
 ditto "$APP" "$SHARED/StagehandAgent.app"
-cp "$DIR/install.sh" "$DIR/allow.sh" "$BIN/stagehand" "$SHARED/"
-chmod 755 "$SHARED/install.sh" "$SHARED/allow.sh" "$SHARED/stagehand"
-echo "published $SHARED/StagehandAgent.app, the stagehand client, install.sh and allow.sh"
+cp "$DIR/install.sh" "$SHARED/install.sh"
+chmod 755 "$SHARED/install.sh"
+rm -f "$SHARED/allow.sh" "$SHARED/stagehand"
+echo "published $SHARED/StagehandAgent.app and install.sh"
 
 if [ -S "$SHARED/agent.sock" ] && "$HOME/.local/bin/stagehand" update 2>/dev/null; then
   sleep 2

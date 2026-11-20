@@ -8,6 +8,9 @@ let usage = """
     move X,Y | glide X,Y X,Y | click X,Y | rightclick X,Y
     key CODE [cmd shift option ctrl]
     type TEXT
+    windows [APP]                  list windows (all regular apps, or one) with their x,y,w,h in points
+    place APP x,y,w,h [INDEX]      move and resize an app's window (default: its first)
+    activate APP                   bring an app to the front
     run COMMAND...                 run a shell command in the stage GUI session; prints its output
     install APP                    copy an .app into the stage account's ~/Applications and relaunch it
     update                         replace the running agent with the one published by build.sh
