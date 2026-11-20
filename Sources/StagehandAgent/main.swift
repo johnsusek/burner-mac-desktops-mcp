@@ -14,6 +14,18 @@ func fail(_ message: String) -> Never {
 }
 
 let arguments = CommandLine.arguments
+
+// Automation prompts can't appear while the session is switched out, so allow.sh opens a second copy of
+// this app in the foreground session to ask for each app; the grant belongs to the bundle, so the agent gets it.
+if let flagIndex = arguments.firstIndex(of: "--request-automation") {
+  for app in arguments[(flagIndex + 1)...] {
+    let result = try? runProcess("/usr/bin/osascript", ["-e", "tell application \"\(app)\" to count windows"])
+    log("\(app): \(result.map { $0.status == 0 ? "allowed" : $0.output } ?? "osascript failed")")
+  }
+
+  exit(0)
+}
+
 guard let flagIndex = arguments.firstIndex(of: "--allow-uid"), flagIndex + 1 < arguments.count, let allowedUID = uid_t(arguments[flagIndex + 1]) else { fail("usage: StagehandAgent --allow-uid UID") }
 
 CGRequestPostEventAccess()

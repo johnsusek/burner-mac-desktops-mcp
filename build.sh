@@ -29,9 +29,9 @@ mkdir -p "$SHARED/drop"
 chmod 1777 "$SHARED"
 rm -rf "$SHARED/StagehandAgent.app"
 ditto "$APP" "$SHARED/StagehandAgent.app"
-cp "$DIR/install.sh" "$SHARED/install.sh"
-chmod 755 "$SHARED/install.sh"
-echo "published $SHARED/StagehandAgent.app and install.sh"
+cp "$DIR/install.sh" "$DIR/allow.sh" "$SHARED/"
+chmod 755 "$SHARED/install.sh" "$SHARED/allow.sh"
+echo "published $SHARED/StagehandAgent.app, install.sh and allow.sh"
 
 if [ -S "$SHARED/agent.sock" ] && "$HOME/.local/bin/stagehand" update 2>/dev/null; then
   sleep 2

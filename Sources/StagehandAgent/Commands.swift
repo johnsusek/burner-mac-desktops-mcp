@@ -33,10 +33,8 @@ func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32
 }
 
 func displayReport() -> String {
-  let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
   var lines = [
     "user: \(NSUserName())",
-    "on console: \(session[kCGSessionOnConsoleKey as String] as? Bool ?? false)",
     "accessibility (post events): \(CGPreflightPostEventAccess())",
     "screen recording: \(CGPreflightScreenCaptureAccess())",
   ]
