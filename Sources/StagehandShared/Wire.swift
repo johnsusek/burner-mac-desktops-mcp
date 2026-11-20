@@ -4,7 +4,6 @@ import Foundation
 // the agent answers with a JSON Response and closes.
 public let sharedRoot = "/Users/Shared/stagehand"
 public let socketPath = sharedRoot + "/agent.sock"
-public let agentLabel = "net.johnsolo.stagehand.agent"
 
 public struct Request: Codable {
   public var command: String
