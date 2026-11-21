@@ -5,7 +5,7 @@ let usage = """
   usage: stagehand <command> [args]
     display                        stage session, permissions and displays
     shot [x,y,w,h] [--out FILE]    capture the stage screen (or a region in points); prints the PNG path
-    move X,Y | glide X,Y X,Y | click X,Y | rightclick X,Y
+    move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y | rightclick X,Y
     key CODE [cmd shift option ctrl]
     type TEXT
     windows [APP]                  list windows (all regular apps, or one) with their x,y,w,h in points

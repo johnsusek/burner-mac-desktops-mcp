@@ -116,9 +116,9 @@ func handle(_ request: Request) -> Response {
       try need(args, 1, "move X,Y")
       move(to: try point(args[0]))
 
-    case "glide":
-      try need(args, 2, "glide X,Y X,Y")
-      glide(from: try point(args[0]), to: try point(args[1]))
+    case "glide", "drag":
+      try need(args, 2, "\(request.command) X,Y X,Y")
+      glide(from: try point(args[0]), to: try point(args[1]), dragging: request.command == "drag")
 
     case "click", "rightclick":
       try need(args, 1, "\(request.command) X,Y")

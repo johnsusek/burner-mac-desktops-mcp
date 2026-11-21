@@ -14,19 +14,25 @@ func move(to at: CGPoint) {
   usleep(150_000)
 }
 
-// Smoothstep easing so hover submenus see a steady path, not a jump.
-func glide(from start: CGPoint, to end: CGPoint) {
+// Smoothstep easing so hover submenus see a steady path, not a jump. A drag holds the left button down along it.
+func glide(from start: CGPoint, to end: CGPoint, dragging: Bool = false) {
   let steps = max(10, Int(hypot(end.x - start.x, end.y - start.y) / 6))
   move(to: start)
+
+  if dragging {
+    postMouse(.leftMouseDown, start)
+    usleep(150_000)
+  }
 
   for step in 1...steps {
     let progress = Double(step) / Double(steps)
     let eased = progress * progress * (3 - 2 * progress)
-    postMouse(.mouseMoved, CGPoint(x: start.x + (end.x - start.x) * eased, y: start.y + (end.y - start.y) * eased))
+    postMouse(dragging ? .leftMouseDragged : .mouseMoved, CGPoint(x: start.x + (end.x - start.x) * eased, y: start.y + (end.y - start.y) * eased))
     usleep(12_000)
   }
 
   usleep(150_000)
+  if dragging { postMouse(.leftMouseUp, end) }
 }
 
 func click(_ at: CGPoint, right: Bool) {
