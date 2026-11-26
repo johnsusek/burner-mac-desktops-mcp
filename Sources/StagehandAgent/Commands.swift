@@ -18,18 +18,22 @@ func point(_ text: String) throws -> CGPoint {
   return CGPoint(x: parts[0], y: parts[1])
 }
 
-@discardableResult
+// Output goes to a file, not a pipe: a background child (`run 'server &'`) keeps a pipe open
+// and would block the agent until that child exits.
 func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, output: String) {
+  let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-\(UUID().uuidString).log")
+  FileManager.default.createFile(atPath: outputURL.path, contents: nil)
+  defer { try? FileManager.default.removeItem(at: outputURL) }
+  let output = try FileHandle(forWritingTo: outputURL)
+  defer { try? output.close() }
   let process = Process()
-  let pipe = Pipe()
   process.executableURL = URL(fileURLWithPath: executable)
   process.arguments = args
-  process.standardOutput = pipe
-  process.standardError = pipe
+  process.standardOutput = output
+  process.standardError = output
   try process.run()
-  let data = pipe.fileHandleForReading.readDataToEndOfFile()
   process.waitUntilExit()
-  return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+  return (process.terminationStatus, String(decoding: try Data(contentsOf: outputURL), as: UTF8.self))
 }
 
 func displayReport() -> String {
