@@ -1,0 +1,54 @@
+# stagehand
+
+stagehand drives the GUI session of a second macOS account from your own. You keep a "stage" account logged in through fast user switching, and the `stagehand` command takes screenshots, sends pointer and key events, places windows and runs shell commands on the stage account's screen. Your own screen, pointer and focused app are never touched, so UI checks and screenshot runs can happen while you keep working.
+
+A small agent app runs in the stage account's session and answers `stagehand` over a Unix socket in `/Users/Shared/stagehand`. Events go in at the session event tap, which reaches the stage session even when it is switched out, and the agent never warps the pointer of whoever is at the console.
+
+## Requirements
+
+- macOS 15 or later, and a Swift 6 toolchain (Xcode 16 or later).
+- A second user account to act as the stage account.
+- A Developer ID Application signing identity in your keychain. The agent's Accessibility and Screen Recording grants are tied to its signature, so each build has to be signed by the same identity for the grants to survive an update. `build.sh` uses the first Developer ID Application identity it finds; set `STAGEHAND_IDENTITY` to pick another.
+- In the stage account, StagehandAgent needs Accessibility (to post events and move windows) and Screen Recording (for `shot`).
+
+## Install
+
+1. Create the stage account and log into it once, then switch back to your own account.
+2. In your account, run `./build.sh`. It builds and signs both programs, installs the client to `~/.local/bin/stagehand`, and publishes the agent and `install.sh` to `/Users/Shared/stagehand`.
+3. Switch to the stage account, open Terminal there, and run `/Users/Shared/stagehand/install.sh`. It copies the agent to the stage account's `~/Applications` and installs a LaunchAgent that starts it at every login.
+4. Still in the stage account, allow StagehandAgent under System Settings > Privacy & Security > Accessibility and Screen Recording, then switch back.
+5. Check it with `stagehand display`.
+
+After you change stagehand, run `./build.sh` again. The running agent replaces itself with the new build, so you don't need to visit the stage account. `install.sh` only needs another run if the LaunchAgent changes. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
+
+## Commands
+
+Coordinates are global points with the origin at the top left of the main display. App names are a running app's name or its bundle id.
+
+| Command | Does |
+| --- | --- |
+| `stagehand display` | Prints the stage user, whether the agent holds Accessibility and Screen Recording, and each display's origin, size in points and scale. |
+| `stagehand shot [x,y,w,h] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale; writes it to FILE or a temp file and prints the path. |
+| `stagehand move X,Y` | Moves the pointer. |
+| `stagehand glide X,Y X,Y` | Moves the pointer from one point to the other in eased steps, so hover menus open along the way. |
+| `stagehand drag X,Y X,Y` | Glides with the left button held, for example to drag a window by its title bar. |
+| `stagehand click X,Y` | Left-clicks. |
+| `stagehand rightclick X,Y` | Right-clicks. |
+| `stagehand key CODE [cmd shift option ctrl]` | Presses a virtual key code, with modifiers pressed and released as real keys: `stagehand key 36` is Return, `stagehand key 12 cmd` is Command-Q. |
+| `stagehand type TEXT` | Types TEXT as Unicode characters. Quote it if it has spaces. |
+| `stagehand windows [APP]` | Lists the windows of every regular app, or of one, as `App [index] x,y,w,h "title"`. |
+| `stagehand place APP x,y,w,h [INDEX]` | Moves and resizes an app's window, by default its first. |
+| `stagehand activate APP` | Brings an app to the front. |
+| `stagehand run COMMAND...` | Runs a zsh command as the stage account in its GUI session and prints the output; a non-zero exit makes `stagehand` fail. |
+| `stagehand install APP` | Copies an .app into the stage account's `~/Applications`, quits any running copy, and opens the new one. |
+| `stagehand update` | Replaces the running agent with the copy `build.sh` published. |
+
+Don't use `run` to send Apple events to other apps (`osascript -e 'tell application ...'`). macOS shows the Automation prompt on the switched-out stage screen, where no one can answer it, and saves the unanswered prompt as a denial. The `windows`, `place` and `activate` commands use the agent's Accessibility grant instead.
+
+## Security
+
+`build.sh` creates `/Users/Shared/stagehand` owned by your account with mode 1777 (sticky and world-writable), so the stage account can create the socket there and no one else can delete or replace what the two accounts put in it. `install.sh` refuses to run in the folder owner's account and starts the agent with `--allow-uid` set to the folder owner's uid. The agent makes the socket mode 0666, reads the peer's uid from each connection with `getpeereid`, and closes any connection from another uid before reading it, logging the refusal.
+
+Any process running as your account controls the stage account, because `run` executes any shell command there. Screenshots come back over the socket and are never written to the shared folder. `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer).
+
+The client doesn't check who is listening on the socket. On a Mac with other local accounts, one of them could bind `agent.sock` while the agent is not running and read the commands you send. Apps passed to `install` are copied into `/Users/Shared/stagehand/drop`, where every local account can read them.
