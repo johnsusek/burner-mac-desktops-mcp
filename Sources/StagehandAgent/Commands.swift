@@ -89,16 +89,34 @@ func install(_ args: [String]) throws -> String {
   return destination.path
 }
 
+// The published copy must meet this agent's designated requirement (same bundle id and signer):
+// anything else would lose the Accessibility and Screen Recording grants, or be someone else's code
+// planted in the world-writable shared folder.
+func checkSignature(_ candidate: URL) throws {
+  var running: SecCode?
+  var runningStatic: SecStaticCode?
+  var requirement: SecRequirement?
+  var staged: SecStaticCode?
+
+  guard SecCodeCopySelf([], &running) == errSecSuccess, let running,
+    SecCodeCopyStaticCode(running, [], &runningStatic) == errSecSuccess, let runningStatic,
+    SecCodeCopyDesignatedRequirement(runningStatic, [], &requirement) == errSecSuccess,
+    SecStaticCodeCreateWithPath(candidate as CFURL, [], &staged) == errSecSuccess, let staged
+  else { throw CommandError("could not read the code signatures") }
+
+  let status = SecStaticCodeCheckValidity(staged, SecCSFlags(rawValue: kSecCSStrictValidate), requirement)
+  guard status == errSecSuccess else { throw CommandError("\(candidate.path) is not signed like the running agent (OSStatus \(status))") }
+}
+
 // Replaces this app with the published copy, then exits so launchd's KeepAlive starts the new one.
-// The signature stays the same, so the Accessibility and Screen Recording grants carry over.
 func update() throws -> String {
   let installed = Bundle.main.bundleURL
   let staged = installed.deletingLastPathComponent().appendingPathComponent(".StagehandAgent-new.app")
   try? FileManager.default.removeItem(at: staged)
   let copy = try runProcess("/usr/bin/ditto", [sharedRoot + "/StagehandAgent.app", staged.path])
   guard copy.status == 0 else { throw CommandError("ditto failed: \(copy.output)") }
-  try FileManager.default.removeItem(at: installed)
-  try FileManager.default.moveItem(at: staged, to: installed)
+  try checkSignature(staged)
+  _ = try FileManager.default.replaceItemAt(installed, withItemAt: staged)
   DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exit(0) }
   return "updated \(installed.path); restarting"
 }
