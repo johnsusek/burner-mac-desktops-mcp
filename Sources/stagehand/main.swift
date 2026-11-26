@@ -4,7 +4,7 @@ import StagehandShared
 let usage = """
   usage: stagehand <command> [args]
     display                        stage session, permissions and displays
-    shot [x,y,w,h] [--out FILE]    capture the stage screen (or a region in points); prints the PNG path
+    shot [x,y,w,h] [--out FILE]    capture the stage screen (or a region in points) to FILE or a temp file; prints the path
     move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y | rightclick X,Y
     key CODE [cmd shift option ctrl]
     type TEXT
@@ -74,14 +74,13 @@ if command == "install" {
 let response = send(Request(command: command, args: args))
 guard response.ok else { fail(response.output) }
 
-if let outFile {
-  let destination = URL(fileURLWithPath: outFile)
-  try? FileManager.default.removeItem(at: destination)
+if let image = response.image {
+  let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
 
   do {
-    try FileManager.default.copyItem(at: URL(fileURLWithPath: response.output), to: destination)
+    try image.write(to: destination)
   } catch {
-    fail("could not copy \(response.output) to \(outFile): \(error.localizedDescription)")
+    fail("could not write \(destination.path): \(error.localizedDescription)")
   }
 
   print(destination.path)

@@ -18,10 +18,12 @@ public struct Request: Codable {
 public struct Response: Codable {
   public var ok: Bool
   public var output: String
+  public var image: Data?
 
-  public init(ok: Bool, output: String) {
+  public init(ok: Bool, output: String, image: Data? = nil) {
     self.ok = ok
     self.output = output
+    self.image = image
   }
 }
 

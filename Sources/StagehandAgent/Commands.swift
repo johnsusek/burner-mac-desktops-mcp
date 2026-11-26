@@ -58,15 +58,15 @@ func displayReport() -> String {
   return lines.joined(separator: "\n")
 }
 
-func shot(_ args: [String]) throws -> String {
+// The PNG goes back over the socket, so no screenshot of the stage screen is left world-readable in the shared folder.
+func shot(_ args: [String]) throws -> Data {
   guard args.count <= 1 else { throw CommandError("usage: shot [x,y,w,h]") }
-  let folder = sharedRoot + "/shots"
-  try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-  let path = folder + "/shot-\(Int(Date().timeIntervalSince1970 * 1000)).png"
+  let path = FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(UUID().uuidString).png")
+  defer { try? FileManager.default.removeItem(at: path) }
   let region = args.first.map { ["-R", $0] } ?? []
-  let result = try runProcess("/usr/sbin/screencapture", ["-x", "-t", "png"] + region + [path])
-  guard result.status == 0, FileManager.default.fileExists(atPath: path) else { throw CommandError("screencapture failed (\(result.status)): \(result.output)") }
-  return path
+  let result = try runProcess("/usr/sbin/screencapture", ["-x", "-t", "png"] + region + [path.path])
+  guard result.status == 0, let image = try? Data(contentsOf: path) else { throw CommandError("screencapture failed (\(result.status)): \(result.output)") }
+  return image
 }
 
 func install(_ args: [String]) throws -> String {
@@ -109,7 +109,7 @@ func handle(_ request: Request) -> Response {
   do {
     switch request.command {
     case "display": return Response(ok: true, output: displayReport())
-    case "shot": return Response(ok: true, output: try shot(args))
+    case "shot": return Response(ok: true, output: "", image: try shot(args))
     case "install": return Response(ok: true, output: try install(args))
     case "update": return Response(ok: true, output: try update())
     case "windows": return Response(ok: true, output: try windowList(args))
