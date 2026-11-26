@@ -2,11 +2,14 @@
 # Builds and signs StagehandAgent.app and the stagehand client, installs the client to ~/.local/bin,
 # and publishes the agent and install.sh to /Users/Shared/stagehand for the stage account.
 # If the agent is already running there, it is told to update itself.
+# Signs with STAGEHAND_IDENTITY, or else the keychain's first Developer ID Application identity.
 # Usage: ./build.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 SHARED=/Users/Shared/stagehand
-IDENTITY="Developer ID Application: John Susek (WX2UGCD2SK)"
+CLIENT="$HOME/.local/bin/stagehand"
+IDENTITY="${STAGEHAND_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ && !found { print $2; found = 1 }')}"
+[ -n "$IDENTITY" ] || { echo "no Developer ID Application identity in the keychain; set STAGEHAND_IDENTITY"; exit 1; }
 cd "$DIR"
 
 swift build -c release
@@ -20,10 +23,10 @@ codesign --force --options runtime --sign "$IDENTITY" "$APP"
 codesign --force --options runtime --sign "$IDENTITY" "$BIN/stagehand"
 
 mkdir -p "$HOME/.local/bin"
-cp "$BIN/stagehand" "$HOME/.local/bin/stagehand"
-echo "installed $HOME/.local/bin/stagehand"
+cp "$BIN/stagehand" "$CLIENT"
+echo "installed $CLIENT"
 
-# The shared folder is sticky and world-writable so the stage account can make the socket and shots in it;
+# The shared folder is sticky and world-writable so the stage account can make the socket in it;
 # the agent itself only answers this account's uid.
 mkdir -p "$SHARED/drop"
 chmod 1777 "$SHARED"
@@ -31,12 +34,9 @@ rm -rf "$SHARED/StagehandAgent.app"
 ditto "$APP" "$SHARED/StagehandAgent.app"
 cp "$DIR/install.sh" "$SHARED/install.sh"
 chmod 755 "$SHARED/install.sh"
-rm -f "$SHARED/allow.sh" "$SHARED/stagehand"
 echo "published $SHARED/StagehandAgent.app and install.sh"
 
-if [ -S "$SHARED/agent.sock" ] && "$HOME/.local/bin/stagehand" update 2>/dev/null; then
-  sleep 2
-  "$HOME/.local/bin/stagehand" display >/dev/null && echo "agent updated and back up"
-else
-  echo "agent not reachable; in the stage account run: $SHARED/install.sh"
-fi
+"$CLIENT" update || exit 0
+sleep 2
+"$CLIENT" display >/dev/null || { echo "the agent did not come back; see ~/Library/Logs/stagehand-agent.log in the stage account"; exit 1; }
+echo "agent updated and back up"
