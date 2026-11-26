@@ -52,6 +52,7 @@ func publish(app path: String) -> String {
   return destination.path
 }
 
+signal(SIGPIPE, SIG_IGN)
 var args = Array(CommandLine.arguments.dropFirst())
 guard let command = args.first, !["-h", "--help", "help"].contains(command) else { fail(usage, status: 2) }
 args.removeFirst()

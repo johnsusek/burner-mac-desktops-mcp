@@ -17,6 +17,8 @@ let arguments = CommandLine.arguments
 
 guard let flagIndex = arguments.firstIndex(of: "--allow-uid"), flagIndex + 1 < arguments.count, let allowedUID = uid_t(arguments[flagIndex + 1]) else { fail("usage: StagehandAgent --allow-uid UID") }
 
+// A client that hangs up before its answer would otherwise kill the agent on the write.
+signal(SIGPIPE, SIG_IGN)
 CGRequestPostEventAccess()
 CGRequestScreenCaptureAccess()
 
