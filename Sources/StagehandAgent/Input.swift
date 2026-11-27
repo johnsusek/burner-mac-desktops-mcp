@@ -5,8 +5,10 @@ import Foundation
 // and the pointer is never warped: a warp could move the cursor of whoever is on the console.
 let eventSource = CGEventSource(stateID: .combinedSessionState)
 
-func postMouse(_ type: CGEventType, _ at: CGPoint, _ button: CGMouseButton = .left) {
-  CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: at, mouseButton: button)?.post(tap: .cgSessionEventTap)
+func postMouse(_ type: CGEventType, _ at: CGPoint, _ button: CGMouseButton = .left, clicks: Int64 = 1) {
+  let event = CGEvent(mouseEventSource: eventSource, mouseType: type, mouseCursorPosition: at, mouseButton: button)
+  event?.setIntegerValueField(.mouseEventClickState, value: clicks)
+  event?.post(tap: .cgSessionEventTap)
 }
 
 func move(to at: CGPoint) {
@@ -35,11 +37,16 @@ func glide(from start: CGPoint, to end: CGPoint, dragging: Bool = false) {
   if dragging { postMouse(.leftMouseUp, end) }
 }
 
-func click(_ at: CGPoint, right: Bool) {
+// Each press of a double or triple click carries its place in the run, which is how apps tell it from separate clicks.
+func click(_ at: CGPoint, right: Bool, count: Int64 = 1) {
   move(to: at)
-  postMouse(right ? .rightMouseDown : .leftMouseDown, at, right ? .right : .left)
-  usleep(60_000)
-  postMouse(right ? .rightMouseUp : .leftMouseUp, at, right ? .right : .left)
+
+  for press in 1...max(1, count) {
+    postMouse(right ? .rightMouseDown : .leftMouseDown, at, right ? .right : .left, clicks: press)
+    usleep(60_000)
+    postMouse(right ? .rightMouseUp : .leftMouseUp, at, right ? .right : .left, clicks: press)
+    if press < count { usleep(80_000) }
+  }
 }
 
 let modifierKeys: [String: (flag: CGEventFlags, code: CGKeyCode)] = [

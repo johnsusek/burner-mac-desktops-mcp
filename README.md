@@ -35,8 +35,8 @@ Coordinates are global points with the origin at the top left of the main displa
 | `stagehand scroll X,Y LINES` | Scrolls by LINES at a point; negative scrolls the content down. |
 | `stagehand glide X,Y X,Y` | Moves the pointer from one point to the other in eased steps, so hover menus open along the way. |
 | `stagehand drag X,Y X,Y` | Glides with the left button held, for example to drag a window by its title bar. |
-| `stagehand click X,Y` | Left-clicks. |
-| `stagehand rightclick X,Y` | Right-clicks. |
+| `stagehand click X,Y [COUNT]` | Left-clicks, or double- or triple-clicks with COUNT 2 or 3. |
+| `stagehand rightclick X,Y [COUNT]` | Right-clicks. |
 | `stagehand key CODE [cmd shift option ctrl]` | Presses a virtual key code, with modifiers pressed and released as real keys: `stagehand key 36` is Return, `stagehand key 12 cmd` is Command-Q. |
 | `stagehand type TEXT` | Types TEXT as Unicode characters. Quote it if it has spaces. |
 | `stagehand windows [APP]` | Lists the windows of every regular app, or of one, as `App [index] x,y,w,h "title"`. |

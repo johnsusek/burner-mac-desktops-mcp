@@ -179,8 +179,8 @@ func handle(_ request: Request) -> Response {
       glide(from: try point(args[0]), to: try point(args[1]), dragging: request.command == "drag")
 
     case "click", "rightclick":
-      try need(args, 1, "\(request.command) X,Y")
-      click(try point(args[0]), right: request.command == "rightclick")
+      guard (1...2).contains(args.count), let count = Int64(args.count == 2 ? args[1] : "1"), (1...3).contains(count) else { throw CommandError("usage: \(request.command) X,Y [COUNT 1-3]") }
+      click(try point(args[0]), right: request.command == "rightclick", count: count)
 
     case "key":
       guard let code = args.first.flatMap({ CGKeyCode($0) }) else { throw CommandError("usage: key CODE [cmd shift option ctrl]") }

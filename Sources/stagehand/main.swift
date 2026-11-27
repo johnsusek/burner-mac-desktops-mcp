@@ -8,7 +8,7 @@ let usage = """
                                    capture the stage screen (or a region in points) at 2x, or 1x with --1x,
                                    to FILE or a temp file; prints the path
     stream [--count N] [--out DIR] save N live frames (default 4) as JPEGs in DIR or a temp folder; prints each path
-    move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y | rightclick X,Y
+    move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y [COUNT] | rightclick X,Y [COUNT]
     scroll X,Y LINES               scroll by LINES at a point (negative scrolls content down)
     pointer X,Y                    move the pointer and print where the session reads it back
     key CODE [cmd shift option ctrl]
