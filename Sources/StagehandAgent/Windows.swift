@@ -46,13 +46,12 @@ func windowList(_ args: [String]) throws -> String {
 
 func place(_ args: [String]) throws {
   guard args.count == 2 || args.count == 3 else { throw CommandError("usage: place APP x,y,w,h [INDEX]") }
-  let numbers = args[1].split(separator: ",").compactMap { Double($0) }
-  guard numbers.count == 4 else { throw CommandError("expected x,y,w,h but got '\(args[1])'") }
+  let frame = try rect(args[1])
   let index = args.count == 3 ? Int(args[2]) ?? -1 : 0
   let windows = axWindows(try runningApp(args[0]))
   guard windows.indices.contains(index) else { throw CommandError("\(args[0]) has no window \(args.count == 3 ? args[2] : "0") (it has \(windows.count))") }
-  var origin = CGPoint(x: numbers[0], y: numbers[1])
-  var size = CGSize(width: numbers[2], height: numbers[3])
+  var origin = frame.origin
+  var size = frame.size
   let moved = AXUIElementSetAttributeValue(windows[index], kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
   let resized = AXUIElementSetAttributeValue(windows[index], kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
   guard moved == .success, resized == .success else { throw CommandError("could not place the window (move \(moved.rawValue), resize \(resized.rawValue))") }

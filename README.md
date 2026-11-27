@@ -9,7 +9,7 @@ A small agent app runs in the stage account's session and answers `stagehand` ov
 - macOS 15 or later, and a Swift 6 toolchain (Xcode 16 or later).
 - A second user account to act as the stage account.
 - A Developer ID Application signing identity in your keychain. The agent's Accessibility and Screen Recording grants are tied to its signature, so each build has to be signed by the same identity for the grants to survive an update. `build.sh` uses the first Developer ID Application identity it finds; set `STAGEHAND_IDENTITY` to pick another.
-- In the stage account, StagehandAgent needs Accessibility (to post events and move windows) and Screen Recording (for `shot`).
+- In the stage account, StagehandAgent needs Accessibility (to post events and move windows) and Screen Recording (for `shot` and `stream`).
 
 ## Install
 
@@ -28,8 +28,11 @@ Coordinates are global points with the origin at the top left of the main displa
 | Command | Does |
 | --- | --- |
 | `stagehand display` | Prints the stage user, whether the agent holds Accessibility and Screen Recording, and each display's origin, size in points and scale. |
-| `stagehand shot [x,y,w,h] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale; writes it to FILE or a temp file and prints the path. |
+| `stagehand shot [x,y,w,h] [--1x] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale (one pixel per point with `--1x`); writes it to FILE or a temp file and prints the path. |
+| `stagehand stream [--count N] [--out DIR]` | Saves N frames (default 4) of the live view, JPEGs at one pixel per point and about 4 a second, to DIR or a temp folder and prints each path. |
 | `stagehand move X,Y` | Moves the pointer. |
+| `stagehand pointer X,Y` | Moves the pointer and prints where the stage session reads it back, to check that input reaches it. |
+| `stagehand scroll X,Y LINES` | Scrolls by LINES at a point; negative scrolls the content down. |
 | `stagehand glide X,Y X,Y` | Moves the pointer from one point to the other in eased steps, so hover menus open along the way. |
 | `stagehand drag X,Y X,Y` | Glides with the left button held, for example to drag a window by its title bar. |
 | `stagehand click X,Y` | Left-clicks. |
@@ -39,9 +42,12 @@ Coordinates are global points with the origin at the top left of the main displa
 | `stagehand windows [APP]` | Lists the windows of every regular app, or of one, as `App [index] x,y,w,h "title"`. |
 | `stagehand place APP x,y,w,h [INDEX]` | Moves and resizes an app's window, by default its first. |
 | `stagehand activate APP` | Brings an app to the front. |
+| `stagehand open TARGET` | Opens a URL, file, bundle id or app name. Electron apps launch with flags that keep them painting while the session is switched out. |
 | `stagehand run COMMAND...` | Runs a zsh command as the stage account in its GUI session and prints the output; a non-zero exit makes `stagehand` fail. |
-| `stagehand install APP` | Copies an .app into the stage account's `~/Applications`, quits any running copy, and opens the new one. |
+| `stagehand install APP` | Copies an .app into the stage account's `~/Applications`, quits any running copy, and opens the new one the way `open` does. |
 | `stagehand update` | Replaces the running agent with the copy `build.sh` published. |
+
+Other Swift apps can drive the agent through the `StagehandShared` library product: `Stagehand.send(command, args)` returns the agent's `Response`, and `Stagehand.stream()` yields the live view's JPEG frames.
 
 Don't use `run` to send Apple events to other apps (`osascript -e 'tell application ...'`). macOS shows the Automation prompt on the switched-out stage screen, where no one can answer it, and saves the unanswered prompt as a denial. The `windows`, `place` and `activate` commands use the agent's Accessibility grant instead.
 

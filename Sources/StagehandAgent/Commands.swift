@@ -18,6 +18,12 @@ func point(_ text: String) throws -> CGPoint {
   return CGPoint(x: parts[0], y: parts[1])
 }
 
+func rect(_ text: String) throws -> CGRect {
+  let parts = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+  guard parts.count == 4 else { throw CommandError("expected x,y,w,h but got '\(text)'") }
+  return CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
+}
+
 // Output goes to a file, not a pipe: a background child (`run 'server &'`) keeps a pipe open
 // and would block the agent until that child exits.
 func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, output: String) {
@@ -58,17 +64,6 @@ func displayReport() -> String {
   return lines.joined(separator: "\n")
 }
 
-// The PNG goes back over the socket, so no screenshot of the stage screen is left world-readable in the shared folder.
-func shot(_ args: [String]) throws -> Data {
-  guard args.count <= 1 else { throw CommandError("usage: shot [x,y,w,h]") }
-  let path = FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(UUID().uuidString).png")
-  defer { try? FileManager.default.removeItem(at: path) }
-  let region = args.first.map { ["-R", $0] } ?? []
-  let result = try runProcess("/usr/sbin/screencapture", ["-x", "-t", "png"] + region + [path.path])
-  guard result.status == 0, let image = try? Data(contentsOf: path) else { throw CommandError("screencapture failed (\(result.status)): \(result.output)") }
-  return image
-}
-
 func install(_ args: [String]) throws -> String {
   try need(args, 1, "install APP")
   let source = URL(fileURLWithPath: args[0])
@@ -84,9 +79,46 @@ func install(_ args: [String]) throws -> String {
   try? FileManager.default.removeItem(at: destination)
   let copy = try runProcess("/usr/bin/ditto", [source.path, destination.path])
   guard copy.status == 0 else { throw CommandError("ditto failed: \(copy.output)") }
-  let launch = try runProcess("/usr/bin/open", [destination.path])
-  guard launch.status == 0 else { throw CommandError("open failed: \(launch.output)") }
-  return destination.path
+  return try blocking { try await launch(destination) }
+}
+
+// Chromium stops painting windows it believes are hidden, which is every window while this session is switched out.
+let electronFlags = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-features=CalculateNativeWinOcclusion"]
+
+func launch(_ app: URL) async throws -> String {
+  let configuration = NSWorkspace.OpenConfiguration()
+  let electron = FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
+  let running = Bundle(url: app)?.bundleIdentifier.map { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty } ?? false
+  if electron { configuration.arguments = electronFlags }
+  _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+  guard electron else { return app.path }
+  return running ? "\(app.path) (Electron, already running: quit it and open again to add the paint flags)" : "\(app.path) (Electron, paint flags added)"
+}
+
+func appURL(_ name: String) -> URL? {
+  if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name) { return url }
+  if let url = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name })?.bundleURL { return url }
+  let bundle = name.hasSuffix(".app") ? name : name + ".app"
+  let folders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
+  return folders.map { URL(fileURLWithPath: $0).appendingPathComponent(bundle) }.first { FileManager.default.fileExists(atPath: $0.path) }
+}
+
+// TARGET is a URL, a path, a bundle id or an app name, tried in that order.
+func openTarget(_ args: [String]) async throws -> String {
+  try need(args, 1, "open TARGET")
+  let target = args[0]
+  let path = (target as NSString).expandingTildeInPath
+  let exists = FileManager.default.fileExists(atPath: path)
+
+  if !exists, let url = URL(string: target), (url.scheme?.count ?? 0) > 1 {
+    _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
+    return target
+  }
+
+  guard let resolved = exists ? URL(fileURLWithPath: path) : appURL(target) else { throw CommandError("no URL, file or app named '\(target)'") }
+  if resolved.pathExtension == "app" { return try await launch(resolved) }
+  _ = try await NSWorkspace.shared.open(resolved, configuration: NSWorkspace.OpenConfiguration())
+  return resolved.path
 }
 
 // The published copy must meet this agent's designated requirement (same bundle id and signer):
@@ -127,7 +159,11 @@ func handle(_ request: Request) -> Response {
   do {
     switch request.command {
     case "display": return Response(ok: true, output: displayReport())
-    case "shot": return Response(ok: true, output: "", image: try shot(args))
+    case "shot": return Response(ok: true, output: "", image: try blocking { try await shot(args) })
+    case "open": return Response(ok: true, output: try blocking { try await openTarget(args) })
+    case "pointer":
+      try need(args, 1, "pointer X,Y")
+      return Response(ok: true, output: pointerCheck(try point(args[0])))
     case "install": return Response(ok: true, output: try install(args))
     case "update": return Response(ok: true, output: try update())
     case "windows": return Response(ok: true, output: try windowList(args))
@@ -149,6 +185,10 @@ func handle(_ request: Request) -> Response {
     case "key":
       guard let code = args.first.flatMap({ CGKeyCode($0) }) else { throw CommandError("usage: key CODE [cmd shift option ctrl]") }
       try press(code, modifiers: Array(args.dropFirst()))
+
+    case "scroll":
+      guard args.count == 2, let lines = Int32(args[1]) else { throw CommandError("usage: scroll X,Y LINES") }
+      scroll(at: try point(args[0]), lines: lines)
 
     case "type":
       try need(args, 1, "type TEXT")

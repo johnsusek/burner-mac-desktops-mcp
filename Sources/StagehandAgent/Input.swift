@@ -89,3 +89,22 @@ func type(_ text: String) {
     usleep(20_000)
   }
 }
+
+// Negative lines scroll the content down, as a wheel turned toward the user does.
+func scroll(at point: CGPoint, lines: Int32) {
+  move(to: point)
+
+  for _ in 0..<abs(lines) {
+    let event = CGEvent(scrollWheelEvent2Source: eventSource, units: .line, wheelCount: 1, wheel1: lines < 0 ? -1 : 1, wheel2: 0, wheel3: 0)
+    event?.location = point
+    event?.post(tap: .cgSessionEventTap)
+    usleep(15_000)
+  }
+}
+
+// Reads the pointer back after a move, so a client can tell whether events reach this session.
+func pointerCheck(_ point: CGPoint) -> String {
+  move(to: point)
+  let read = CGEvent(source: nil)?.location ?? CGPoint(x: -1, y: -1)
+  return String(format: "requested %.0f,%.0f read %.0f,%.0f", point.x, point.y, read.x, read.y)
+}
