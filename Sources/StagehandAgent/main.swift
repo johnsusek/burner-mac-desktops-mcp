@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import StagehandShared
@@ -59,5 +60,7 @@ Thread.detachNewThread {
   }
 }
 
-// The main run loop keeps NSWorkspace's list of running apps current.
-RunLoop.main.run()
+// NSWorkspace's list of running apps only follows launches and quits in a process running as an NSApplication;
+// a bare run loop keeps the list from startup forever.
+NSApplication.shared.setActivationPolicy(.accessory)
+NSApplication.shared.run()
