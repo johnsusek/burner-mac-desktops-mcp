@@ -25,8 +25,9 @@ func rect(_ text: String) throws -> CGRect {
 }
 
 // Output goes to a file, not a pipe: a background child (`run 'server &'`) keeps a pipe open
-// and would block the agent until that child exits.
-func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32, output: String) {
+// and would block the agent until that child exits. Past `timeout` the process's whole group is killed,
+// because every command holds the agent's one lock while it runs.
+func runProcess(_ executable: String, _ args: [String], timeout: TimeInterval = 600) throws -> (status: Int32, output: String) {
   let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-\(UUID().uuidString).log")
   FileManager.default.createFile(atPath: outputURL.path, contents: nil)
   defer { try? FileManager.default.removeItem(at: outputURL) }
@@ -37,8 +38,17 @@ func runProcess(_ executable: String, _ args: [String]) throws -> (status: Int32
   process.arguments = args
   process.standardOutput = output
   process.standardError = output
+  let exited = DispatchSemaphore(value: 0)
+  process.terminationHandler = { _ in exited.signal() }
   try process.run()
-  process.waitUntilExit()
+
+  // Process starts the child as its own process group's leader, so this reaches what the shell started too.
+  if exited.wait(timeout: .now() + timeout) == .timedOut {
+    kill(-process.processIdentifier, SIGKILL)
+    exited.wait()
+    throw CommandError("timed out after \(Int(timeout)) seconds and was killed; start long-running commands in the background with `nohup COMMAND > LOG 2>&1 &`\n\(String(decoding: try Data(contentsOf: outputURL), as: UTF8.self))")
+  }
+
   return (process.terminationStatus, String(decoding: try Data(contentsOf: outputURL), as: UTF8.self))
 }
 
@@ -196,7 +206,7 @@ func handle(_ request: Request) -> Response {
 
     case "run":
       try need(args, 1, "run COMMAND")
-      let result = try runProcess("/bin/zsh", ["-c", args[0]])
+      let result = try runProcess("/bin/zsh", ["-c", args[0]], timeout: 60)
       return Response(ok: result.status == 0, output: result.status == 0 ? result.output : "exit \(result.status)\n\(result.output)")
 
     default:
