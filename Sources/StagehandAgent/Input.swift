@@ -85,6 +85,14 @@ func press(_ code: CGKeyCode, modifiers: [String]) throws {
 
 func type(_ text: String) {
   for character in text {
+    // Return and Tab go as their keys, since apps that read key codes ignore them as Unicode.
+    if let code: CGKeyCode = ["\n": 36, "\r\n": 36, "\r": 36, "\t": 48][character] {
+      postKey(code, down: true, flags: [])
+      postKey(code, down: false, flags: [])
+      usleep(20_000)
+      continue
+    }
+
     let units = Array(String(character).utf16)
 
     for down in [true, false] {
