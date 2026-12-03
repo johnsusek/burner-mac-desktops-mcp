@@ -98,6 +98,9 @@ do {
   fail("\(error)")
 }
 
+// Every local account can read the shared folder, so the app's copy goes once the agent has its own.
+if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) }
+
 guard response.ok else { fail(response.output) }
 
 if let image = response.image {

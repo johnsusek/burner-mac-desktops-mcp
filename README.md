@@ -57,4 +57,4 @@ Don't use `run` to send Apple events to other apps (`osascript -e 'tell applicat
 
 Any process running as your account controls the stage account, because `run` executes any shell command there. Screenshots come back over the socket and are never written to the shared folder. `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer).
 
-The client doesn't check who is listening on the socket. On a Mac with other local accounts, one of them could bind `agent.sock` while the agent is not running and read the commands you send. Apps passed to `install` are copied into `/Users/Shared/stagehand/drop`, where every local account can read them.
+The client doesn't check who is listening on the socket. On a Mac with other local accounts, one of them could bind `agent.sock` while the agent is not running and read the commands you send. Apps passed to `install` are copied into `/Users/Shared/stagehand/drop`, where every local account can read them until the agent has copied them and the client deletes them.
