@@ -23,19 +23,19 @@ After you change stagehand, run `./build.sh` again. The running agent replaces i
 
 ## Commands
 
-Coordinates are global points with the origin at the top left of the main display. App names are a running app's name or its bundle id.
+Coordinates are global points with the origin at the top left of the main display. A point off every display is refused, because the window server would move it to the nearest screen edge and click there. App names are a running app's name or its bundle id.
 
 | Command | Does |
 | --- | --- |
 | `stagehand display` | Prints the stage user, whether the agent holds Accessibility and Screen Recording, and each display's origin, size in points and scale. |
-| `stagehand shot [x,y,w,h] [--1x] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale (one pixel per point with `--1x`); writes it to FILE or a temp file and prints the path. |
+| `stagehand shot [x,y,w,h] [--1x] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale (one pixel per point with `--1x`); writes it to FILE or a temp file and prints the path. On stderr it prints the point each pixel maps to, such as `pixel px,py is point 100 + px/2, 40 + py/2`. A region has to fit on one display. |
 | `stagehand stream [--count N] [--out DIR]` | Saves N frames (default 4) of the live view, JPEGs at one pixel per point and about 4 a second, to DIR or a temp folder and prints each path. |
 | `stagehand move X,Y` | Moves the pointer. |
 | `stagehand pointer X,Y` | Moves the pointer and prints where the stage session reads it back, to check that input reaches it. |
-| `stagehand scroll X,Y LINES` | Scrolls by LINES at a point; negative scrolls the content down. |
+| `stagehand scroll X,Y LINES` | Scrolls by LINES (-500 to 500) at a point; negative scrolls the content down. |
 | `stagehand glide X,Y X,Y` | Moves the pointer from one point to the other in eased steps, so hover menus open along the way. |
 | `stagehand drag X,Y X,Y` | Glides with the left button held, for example to drag a window by its title bar. |
-| `stagehand click X,Y [COUNT]` | Left-clicks, or double- or triple-clicks with COUNT 2 or 3. |
+| `stagehand click X,Y [COUNT]` | Left-clicks, or double- or triple-clicks with COUNT 2 or 3. In many apps the first click on an inactive window only activates it, so run `activate` first. |
 | `stagehand rightclick X,Y [COUNT]` | Right-clicks. |
 | `stagehand key CODE [cmd shift option ctrl]` | Presses a virtual key code, with modifiers pressed and released as real keys: `stagehand key 36` is Return, `stagehand key 12 cmd` is Command-Q. |
 | `stagehand type TEXT` | Types TEXT as Unicode characters. Quote it if it has spaces. |

@@ -3,13 +3,15 @@ import StagehandShared
 
 let usage = """
   usage: stagehand <command> [args]
+  X,Y and x,y,w,h are global points; an X,Y must lie on a display
     display                        stage session, permissions and displays
     shot [x,y,w,h] [--1x] [--out FILE]
-                                   capture the stage screen (or a region in points) at 2x, or 1x with --1x,
-                                   to FILE or a temp file; prints the path
+                                   capture the stage screen (or a region in points on one display) at the
+                                   display's scale, or 1x with --1x, to FILE or a temp file; prints the path,
+                                   and on stderr how its pixels map to points
     stream [--count N] [--out DIR] save N live frames (default 4) as JPEGs in DIR or a temp folder; prints each path
     move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y [COUNT] | rightclick X,Y [COUNT]
-    scroll X,Y LINES               scroll by LINES at a point (negative scrolls content down)
+    scroll X,Y LINES               scroll by LINES (-500 to 500) at a point; negative scrolls content down
     pointer X,Y                    move the pointer and print where the session reads it back
     key CODE [cmd shift option ctrl]
     type TEXT
@@ -113,6 +115,7 @@ if let image = response.image {
   }
 
   print(destination.path)
+  FileHandle.standardError.write(Data("\(response.output)\n".utf8))
 } else if !response.output.isEmpty {
   print(response.output, terminator: response.output.hasSuffix("\n") ? "" : "\n")
 }

@@ -26,23 +26,28 @@ func displays() async throws -> [SCDisplay] {
 func mainDisplay(_ all: [SCDisplay]) -> SCDisplay { all.first { $0.displayID == CGMainDisplayID() } ?? all[0] }
 
 // The PNG goes back over the socket, so no screenshot of the stage screen is left world-readable in the shared folder.
-func shot(_ args: [String]) async throws -> Data {
+// Also returns how the PNG's pixels map back to the points that pointer commands take.
+func shot(_ args: [String]) async throws -> (png: Data, mapping: String) {
   let regionArgs = args.filter { $0 != "--1x" }
   guard regionArgs.count <= 1 else { throw CommandError("usage: shot [x,y,w,h] [--1x]") }
   let region = try regionArgs.first.map(rect)
   let all = try await displays()
-  let display = region.flatMap { region in all.first { $0.frame.contains(region.origin) } } ?? mainDisplay(all)
+  let display = try region.map { region -> SCDisplay in
+    guard let match = all.first(where: { $0.frame.contains(region) }) else { throw CommandError("region \(regionArgs[0]) does not fit on one display") }
+    return match
+  } ?? mainDisplay(all)
   let filter = SCContentFilter(display: display, excludingWindows: [])
   let area = region?.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY) ?? CGRect(origin: .zero, size: display.frame.size)
   let scale = args.contains("--1x") ? 1 : CGFloat(filter.pointPixelScale)
   let configuration = SCStreamConfiguration()
   configuration.sourceRect = area
-  configuration.width = Int(area.width * scale)
-  configuration.height = Int(area.height * scale)
+  configuration.width = Int((area.width * scale).rounded())
+  configuration.height = Int((area.height * scale).rounded())
   configuration.showsCursor = false
   let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
   guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw CommandError("could not encode the PNG") }
-  return png
+  let origin = region?.origin ?? display.frame.origin
+  return (png, String(format: "pixel px,py is point %g + px/%g, %g + py/%g", origin.x, scale, origin.y, scale))
 }
 
 // Keeps the newest complete frame as a JPEG; the connection thread sends it at a steady rate, so an unchanged

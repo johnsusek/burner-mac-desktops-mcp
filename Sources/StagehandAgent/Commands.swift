@@ -12,16 +12,27 @@ func need(_ args: [String], _ count: Int, _ usage: String) throws {
   guard args.count == count else { throw CommandError("usage: \(usage)") }
 }
 
+// Every part must be a finite number, so a typo fails instead of leaving the other numbers to name a different place.
+func numbers(_ text: String, _ count: Int, _ shape: String) throws -> [Double] {
+  let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { Double($0.trimmingCharacters(in: .whitespaces)) }
+  let values = parts.compactMap { $0 }.filter(\.isFinite)
+  guard parts.count == count, values.count == count else { throw CommandError("expected \(shape) but got '\(text)'") }
+  return values
+}
+
+// The window server pins an off-screen point to the screen's edge, so an off-screen point would click there instead of failing.
 func point(_ text: String) throws -> CGPoint {
-  let parts = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-  guard parts.count == 2 else { throw CommandError("expected X,Y but got '\(text)'") }
-  return CGPoint(x: parts[0], y: parts[1])
+  let values = try numbers(text, 2, "X,Y")
+  let point = CGPoint(x: values[0], y: values[1])
+  var count: UInt32 = 0
+  guard CGGetDisplaysWithPoint(point, 0, nil, &count) == .success, count > 0 else { throw CommandError("\(text) is not on any display; coordinates are points, not screenshot pixels") }
+  return point
 }
 
 func rect(_ text: String) throws -> CGRect {
-  let parts = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-  guard parts.count == 4 else { throw CommandError("expected x,y,w,h but got '\(text)'") }
-  return CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
+  let values = try numbers(text, 4, "x,y,w,h")
+  guard values[2] > 0, values[3] > 0 else { throw CommandError("width and height must be positive in '\(text)'") }
+  return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
 }
 
 // Output goes to a file, not a pipe: a background child (`run 'server &'`) keeps a pipe open
@@ -169,7 +180,9 @@ func handle(_ request: Request) -> Response {
   do {
     switch request.command {
     case "display": return Response(ok: true, output: displayReport())
-    case "shot": return Response(ok: true, output: "", image: try blocking { try await shot(args) })
+    case "shot":
+      let (png, mapping) = try blocking { try await shot(args) }
+      return Response(ok: true, output: mapping, image: png)
     case "open": return Response(ok: true, output: try blocking { try await openTarget(args) })
     case "pointer":
       try need(args, 1, "pointer X,Y")
@@ -197,7 +210,7 @@ func handle(_ request: Request) -> Response {
       try press(code, modifiers: Array(args.dropFirst()))
 
     case "scroll":
-      guard args.count == 2, let lines = Int32(args[1]) else { throw CommandError("usage: scroll X,Y LINES") }
+      guard args.count == 2, let lines = Int32(args[1]), (-500...500).contains(lines) else { throw CommandError("usage: scroll X,Y LINES (-500 to 500)") }
       scroll(at: try point(args[0]), lines: lines)
 
     case "type":
