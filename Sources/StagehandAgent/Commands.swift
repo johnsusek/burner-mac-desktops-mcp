@@ -87,10 +87,12 @@ func displayReport() -> String {
 
 func install(_ args: [String]) throws -> String {
   try need(args, 1, "install APP")
-  let source = URL(fileURLWithPath: args[0])
-  guard let bundleID = Bundle(url: source)?.bundleIdentifier else { throw CommandError("not an app bundle: \(source.path)") }
+  // Standardized so a path like Foo.app/Contents/.. can't name the destination ~/Applications/.., which is then deleted.
+  let source = URL(fileURLWithPath: args[0]).standardizedFileURL
+  guard source.pathExtension == "app", let bundleID = Bundle(url: source)?.bundleIdentifier else { throw CommandError("not an app bundle: \(source.path)") }
   let applications = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
   let destination = applications.appendingPathComponent(source.lastPathComponent)
+  guard destination.path != source.path else { throw CommandError("\(source.path) is already in ~/Applications") }
   NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).forEach { $0.terminate() }
 
   for _ in 0..<40 where !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty { usleep(250_000) }
