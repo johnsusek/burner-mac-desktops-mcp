@@ -7,87 +7,171 @@
 </p>
 
 
-stagehand drives the GUI sessions of other macOS accounts from your own. Each "stage" account has its own GUI session next to yours, started by `stagehand login` with no fast user switching, and the `stagehand` command takes screenshots, sends pointer and key events, places windows and runs shell commands on that account's screen. Your own screen, pointer and focused app are never touched, so UI checks and screenshot runs can happen while you keep working. `stagehand create` makes a new stage account in one step, so each job can have a clean one.
+Drive a second macOS user account (a "stage account") from your own account: take screenshots, stream frames, click, type, open apps and run shell commands in its GUI session, all without touching the screen you are working on.
 
-A small agent app runs in each stage account's session and answers `stagehand` over a Unix socket in `/Users/Shared/stagehand/USER`. Events go in at the session event tap, which reaches the stage session even when it is switched out, and the agent never warps the pointer of whoever is at the console. Screenshots come over Screen Sharing from your own account.
+- The stage session runs in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
+- Input is posted into the stage session only. The pointer is never warped, so your cursor stays where it is.
+- Captures come from a Screen Sharing viewer, so the stage account needs no Screen Recording permission.
+- Stage accounts keep Do Not Disturb on, their screen saver off, and get a copy of your keyboard, mouse and trackpad settings.
+
+```sh
+stagehand create bench            # make an account, set it up, log it in
+stagehand open Safari
+stagehand windows Safari          # find the window's frame in points
+stagehand click 600,400
+stagehand type "hello"
+stagehand shot --1x               # prints the PNG's path
+```
+
+## Contents
+
+- [Requirements](#requirements)
+- [Build and install](#build-and-install)
+- [Stage accounts](#stage-accounts)
+- [Command reference](#command-reference)
+- [Coordinates and captures](#coordinates-and-captures)
+
+Internals, the Swift library, the security model, file paths and troubleshooting are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Requirements
 
-- macOS 15 or later, and a Swift 6 toolchain (Xcode 16 or later).
-- An admin account to run stagehand from, since making and deleting stage accounts needs sudo.
-- A Developer ID Application signing identity in your keychain. The agent's Accessibility grant is tied to its signature, so each build has to be signed by the same identity for the grant to survive an update. `build.sh` uses the first Developer ID Application identity it finds; set `STAGEHAND_IDENTITY` to pick another.
-- Screen Sharing turned on in System Settings > General > Sharing.
+| Requirement | Why |
+| --- | --- |
+| macOS 15 or later | `platforms: [.macOS(.v15)]` in `Package.swift`, `LSMinimumSystemVersion` 15.0 for the agent |
+| Swift 6 toolchain | `swift-tools-version: 6.0` (sources compile in Swift 5 language mode) |
+| A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `STAGEHAND_IDENTITY` |
+| Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots, streams and banner dismissal all go through `127.0.0.1:5900` |
+| An admin account you can `sudo` from | Creating, setting up and deleting stage accounts runs `account.sh` as root |
+| Terminal.app | `sudo` runs in a Terminal window so a person types the password there |
+| `~/.local/bin` on your `PATH` | Where `build.sh` installs the `stagehand` client |
+| All stage displays at the same scale | Captures refuse mixed-scale display layouts |
 
-## Install
+## Build and install
 
-1. Run `./build.sh`. It builds and signs both programs, installs the client to `~/.local/bin/stagehand`, and publishes the agent and `account.sh` to `/Users/Shared/stagehand`.
-2. Run `stagehand create stage1`, or any other short account name. A Terminal window opens where sudo asks for your password, and then the new account logs in.
-3. Check it with `stagehand display`.
+```sh
+./build.sh
+```
 
-To use an account you already have, store its password with `stagehand password USER` and run `stagehand setup USER`.
+`build.sh` signs both programs, installs the client to `~/.local/bin/stagehand`, publishes the agent to `/Users/Shared/stagehand`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `stagehand --user USER update` after its next login.
 
-After you change stagehand, run `./build.sh` again. Agents in logged-in stage accounts replace themselves with the new build. A logged-out account gets it from `stagehand --user USER update` after its next login. `setup` only needs another run if the LaunchAgent changes.
+| Environment variable | Effect |
+| --- | --- |
+| `STAGEHAND_IDENTITY` | Code signing identity to use instead of the keychain's first Developer ID Application identity |
 
 ## Stage accounts
 
-`create` makes an admin account with a random 24-character password and stores the password in your login keychain, so no one ever types it. It also skips Setup Assistant at the account's first login, installs the agent and a LaunchAgent that starts it at every login, and logs the account in. Stage accounts have the screen saver off, because a session that locks has no one to unlock it, and a new account gets Do Not Disturb turned on after its first login. The agent needs Accessibility to post events and move windows. macOS stores that grant once per Mac, not per account, matched to the agent's signature, so you allow StagehandAgent under System Settings > Privacy & Security > Accessibility once, in any account. Do that if `display` shows `accessibility (post events): false`.
+```sh
+stagehand create bench
+```
 
-Keyboards, mice and trackpads are shared by every session, and each session writes its own account's input settings (modifier keys, key repeat, tracking and scrolling) to them when it logs in or a device reconnects. A stage account with default settings would undo yours, so it holds a copy of them. `setup` and `create` write the copy before the account's first login, and every `stagehand` command refreshes it in a logged-in stage account after you change yours. `login` refuses a logged-out account whose copy is out of date, until `stagehand setup USER` gives it a new one.
+`create` generates a password, stores it in your login keychain, and opens Terminal for your `sudo` password. It then makes an admin account, installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
 
-`delete` logs a stage account out, then deletes it with its home folder and forgets its password. It refuses accounts that `setup` didn't prepare.
+To use an account you already have, store its password and run setup:
 
-`--user USER` before the command picks the stage account; while there is only one, it can be left out. `stagehand users` lists them.
+```sh
+stagehand password bench
+```
 
-## Login and logout
+```sh
+stagehand setup bench
+```
 
-`stagehand login` connects to the local Screen Sharing server as the stage account. When that account is logged out, Screen Sharing logs it in and the new session runs beside yours like a fast-user-switching one. The command returns once the agent in that session answers. `stagehand logout` quits every app in the stage session, force-quits any still open after 10 seconds (unsaved work in them is lost), then logs the account out, even from a locked screen. Each login dismisses the System Settings notices (background items, added extensions) that macOS shows at login, since Do Not Disturb doesn't hold them back. `stagehand dismiss` does the same at any time. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
+`delete` logs the account out and removes it, its home folder and its keychain item. It refuses accounts that stagehand didn't set up.
 
-## Captures
+```sh
+stagehand delete bench
+```
 
-`shot` and `stream` attach a Screen Sharing viewer to the stage session from your account and read its framebuffer, so the agent needs no Screen Recording grant. An attached viewer also makes a switched-out session draw Metal content (web pages, WebKit views, GPU-drawn terminals), which comes out blank otherwise. Displays at different scales are refused, because the framebuffer covers every display at one scale. While your own screen is locked, the stage session shows the lock screen too.
+## Command reference
 
-## Commands
+```
+stagehand [--user USER] <command> [args]
+```
 
-Coordinates are global points with the origin at the top left of the main display. A point off every display is refused, because the window server would move it to the nearest screen edge and click there. App names are a running app's name or its bundle id.
+- `--user USER` must be the first argument.
+- `--user` can be left out while exactly one stage account exists.
+- `-h`, `--help` or `help` print usage and exit with status 2.
+- Errors print `stagehand: <message>` on stderr and exit with status 1.
 
-| Command | Does |
+### Account commands
+
+These run in your account and work while the stage account is logged out. Each names its account directly and ignores `--user`.
+
+| Command | Behavior |
 | --- | --- |
-| `stagehand users` | Lists stage accounts and whether each is logged in. |
-| `stagehand create USER` | Makes a stage account, sets it up and logs it in; sudo asks for your password in Terminal. |
-| `stagehand setup USER` | Installs the agent in an existing account whose password `password` stored; sudo asks in Terminal. |
-| `stagehand delete USER` | Logs a stage account out and deletes it with its home folder; sudo asks in Terminal. |
-| `stagehand password USER` | Stores an existing account's password in your login keychain, prompting for it. |
-| `stagehand display` | Prints the stage user, whether the agent holds Accessibility, and each display's origin, size in points and scale. |
-| `stagehand shot [x,y,w,h] [--1x] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale (one pixel per point with `--1x`); writes it to FILE or a temp file and prints the path. On stderr it prints the point each pixel maps to, such as `pixel px,py is point 100 + px/2, 40 + py/2`. A region has to fit on one display. |
-| `stagehand stream [--count N] [--out DIR]` | Saves N frames (default 4) of the live view, JPEGs at one pixel per point and about 4 a second, to DIR or a temp folder and prints each path. |
-| `stagehand dismiss` | Swipes away the notification banners at the top right of the main display and prints how many went. |
-| `stagehand move X,Y` | Moves the pointer. |
-| `stagehand pointer X,Y` | Moves the pointer and prints where the stage session reads it back, to check that input reaches it. |
-| `stagehand scroll X,Y LINES` | Scrolls by LINES (-500 to 500) at a point; negative scrolls the content down. |
-| `stagehand glide X,Y X,Y` | Moves the pointer from one point to the other in eased steps, so hover menus open along the way. |
-| `stagehand drag X,Y X,Y` | Glides with the left button held, for example to drag a window by its title bar. |
-| `stagehand click X,Y [COUNT]` | Left-clicks, or double- or triple-clicks with COUNT 2 or 3. In many apps the first click on an inactive window only activates it, so run `activate` first. |
-| `stagehand rightclick X,Y [COUNT]` | Right-clicks. |
-| `stagehand key CODE [cmd shift option ctrl]` | Presses a virtual key code, with modifiers pressed and released as real keys: `stagehand key 36` is Return, `stagehand key 12 cmd` is Command-Q. |
-| `stagehand type TEXT` | Types TEXT as Unicode characters. Quote it if it has spaces. |
-| `stagehand windows [APP]` | Lists the windows of every regular app, or of one, as `App [index] x,y,w,h "title"`. |
-| `stagehand place APP x,y,w,h [INDEX]` | Moves and resizes an app's window, by default its first. |
-| `stagehand activate APP` | Brings an app to the front. |
-| `stagehand open TARGET` | Opens a URL, file, bundle id or app name. Electron apps launch with flags that keep them painting while the session is switched out. |
-| `stagehand run COMMAND...` | Runs a zsh command as the stage account in its GUI session and prints the output; a non-zero exit makes `stagehand` fail. |
-| `stagehand install APP` | Copies an .app into the stage account's `~/Applications`, quits any running copy, and opens the new one the way `open` does. |
-| `stagehand update` | Replaces the running agent with the copy `build.sh` published. |
-| `stagehand login` | Logs the stage account in over Screen Sharing and waits for its agent. |
-| `stagehand logout` | Quits every stage app and logs the stage account out. |
+| `users` | Lists stage accounts, one per line, adding `logged in` when the agent answers within 5 seconds |
+| `create USER` | Makes, sets up and logs in a new stage account (sudo in Terminal) |
+| `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in Terminal) |
+| `delete USER` | Logs out and deletes a stage account and its home folder (sudo in Terminal) |
+| `password USER` | Prompts for an existing account's password and stores it in your keychain |
 
-Other Swift apps can drive stage accounts through the `StagehandShared` library product, where every call names its account: `Stagehand.send(command, args, user:)` returns the agent's `Response`, `Stagehand.shot(user:region:onePixelPerPoint:)` returns a PNG, `Stagehand.stream(user:)` yields the live view's JPEG frames, `Stagehand.login(user:)` and `Stagehand.logout(user:)` start and end a session, and `Stagehand.create(user:)`, `setup(user:)`, `delete(user:)` and `users()` manage the accounts.
+`USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running stagehand.
 
-Don't use `run` to send Apple events to other apps (`osascript -e 'tell application ...'`). macOS shows the Automation prompt on the switched-out stage screen, where no one can answer it, and saves the unanswered prompt as a denial. The `windows`, `place` and `activate` commands use the agent's Accessibility grant instead.
+### Session commands
 
-## Security
+| Command | Behavior |
+| --- | --- |
+| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then waits 5 s and swipes away notices. Prints `already logged in` if the agent already answers |
+| `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the agent to go away |
+| `update` | The agent copies the published `StagehandAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
+| `display` | Prints the stage user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
 
-`build.sh` creates `/Users/Shared/stagehand` owned by your account with mode 755. `account.sh setup`, run as root, gives each stage account a folder there that only that account can write, so no other account can put a socket where its agent's should be. It starts the agent with `--allow-uid` set to the uid that ran sudo. The agent makes the socket mode 0666, reads the peer's uid from each connection with `getpeereid`, and closes any connection from another uid before reading it, logging the refusal.
+### Capture commands
 
-Any process running as your account controls every stage account, because `run` executes any shell command there, and stage accounts are admins. Stage passwords stay in your login keychain, readable without a prompt only by `/usr/bin/security`, which the client runs to fetch them. They go to `security` and `dscl` on stdin, never in a command line, and over the network only to Screen Sharing on 127.0.0.1, encrypted with the session's Diffie-Hellman key. Screenshots stay in your account and are never written to the shared folder. `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer).
+| Command | Behavior |
+| --- | --- |
+| `shot [x,y,w,h] [--1x] [--out FILE]` | Captures the main display, or a region that fits on one display, as PNG. Native scale by default, one pixel per point with `--1x`. Writes to `FILE` or `$TMPDIR/stagehand-shot-<ms>.png`, prints the path on stdout and the pixel-to-point mapping on stderr |
+| `stream [--count N] [--out DIR]` | Saves `N` (default 4) live JPEG frames of the main display at one pixel per point, about 4 per second, as `frame-0001.jpg`, `frame-0002.jpg`... in `DIR` or `$TMPDIR/stagehand-stream-<s>`. Prints each path as it is written. Frames keep coming while the screen is unchanged |
+| `dismiss` | Swipes notification banners off the top right of the main display until a swipe changes nothing, up to 30 swipes. Prints how many went |
 
-`account.sh` runs as root from the shared folder, which your account can write, so any process running as your account can change what it does the next time you type your sudo password for it. Apps passed to `install` are copied into `/Users/Shared/stagehand/drop`, where every local account can read them until the agent has copied them and the client deletes them.
+### Input commands
+
+| Command | Behavior |
+| --- | --- |
+| `move X,Y` | Moves the pointer |
+| `glide X,Y X,Y` | Moves from the first point to the second along an eased path (smoothstep, a step about every 6 points, at least 10 steps) |
+| `drag X,Y X,Y` | Like `glide`, holding the left button down |
+| `click X,Y [COUNT]` | Left click; `COUNT` 1 to 3 for double and triple clicks |
+| `rightclick X,Y [COUNT]` | Right click; `COUNT` 1 to 3 |
+| `scroll X,Y LINES` | Scrolls by lines at a point; `LINES` from -500 to 500, negative scrolls content down |
+| `pointer X,Y` | Moves the pointer and prints `requested X,Y read X,Y`, to check that events reach the session |
+| `key CODE [cmd] [shift] [option] [ctrl]` | Presses a virtual key code (decimal, e.g. `36` for Return), with modifiers pressed and released as real keys |
+| `type TEXT` | Types text as Unicode key events; newlines go as Return (key 36) and tabs as Tab (key 48) |
+
+### App and window commands
+
+| Command | Behavior |
+| --- | --- |
+| `open TARGET` | Opens a URL, a file path (`~` expanded), a bundle id or an app name, tried in that order |
+| `activate APP` | Brings a running app (by name or bundle id) to the front |
+| `windows [APP]` | Lists windows of every regular app, or of one app, as `App [index] x,y,w,h "title"` |
+| `place APP x,y,w,h [INDEX]` | Moves and resizes an app's window (default index 0) |
+| `install APP` | Copies a local `.app` into the stage account's `~/Applications`, quitting running copies first, and launches it |
+| `run COMMAND...` | Runs the arguments, joined by spaces, with `/bin/zsh -c` in the stage GUI session. Prints combined stdout and stderr. A non-zero exit prints `exit N` and the output, and the client exits 1 |
+
+`open` resolves app names by bundle id, then by a running app's name, then by looking for `NAME.app` in `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities` and `~/Applications`.
+
+### Behaviors worth knowing
+
+- **Electron apps.** `open` and `install` detect `Electron Framework.framework` and launch with `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion`, because Chromium stops painting windows it believes are hidden. If the app was already running, the output says to quit and reopen it to get the flags.
+- **`run` timeout.** Commands are killed, with their whole process group, after 60 seconds. Start long-running work with `nohup COMMAND > LOG 2>&1 &`. Output goes to a temp file instead of a pipe, so background children don't block the agent.
+- **One command at a time.** A slow `run` delays every other command.
+- **Client timeout.** The client waits up to 90 seconds for an answer.
+- **Login guard.** `login` refuses if your input settings changed since the stage account's last copy, because its login would write the old ones back to the shared devices. Run `stagehand setup USER` first.
+
+## Coordinates and captures
+
+- All coordinates are global points, not screenshot pixels.
+- Every `X,Y` must lie on a display. An off-screen point is an error instead of a click pinned to the screen's edge.
+- Each number must be finite, and `w` and `h` must be positive.
+- A `shot` region must fit inside one display.
+- `shot` prints a mapping on stderr that converts PNG pixels back to points, in this form:
+
+```
+pixel px,py is point 0 + px/2, 0 + py/2
+```
+
+| Capture | Format | Scale | Area |
+| --- | --- | --- | --- |
+| `shot` | PNG | Display scale, or 1x with `--1x` | Main display or region |
+| `stream` | JPEG, quality 0.6 | 1x | Main display |
