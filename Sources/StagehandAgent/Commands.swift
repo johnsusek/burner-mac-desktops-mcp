@@ -68,6 +68,7 @@ func displayReport() -> String {
     "user: \(NSUserName())",
     "accessibility (post events): \(CGPreflightPostEventAccess())",
     "screen recording: \(CGPreflightScreenCaptureAccess())",
+    "renderer wake: \(wakeLock.withLock { wakeStatus })",
   ]
   var count: UInt32 = 0
   CGGetActiveDisplayList(0, nil, &count)

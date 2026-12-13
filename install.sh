@@ -1,6 +1,7 @@
 #!/bin/bash
-# Run once in the stage account, in its own Terminal: installs StagehandAgent to ~/Applications and
-# starts it in this GUI session at every login. It answers only the account that owns /Users/Shared/stagehand.
+# Run once in the stage account, in its own Terminal: installs StagehandAgent to ~/Applications,
+# starts it in this GUI session at every login, and stores this account's password in its login keychain
+# for the agent's Screen Sharing wake. It answers only the account that owns /Users/Shared/stagehand.
 # Later agent updates arrive through `stagehand update`, so this only needs running again if the
 # LaunchAgent itself changes.
 # Usage: /Users/Shared/stagehand/install.sh
@@ -45,6 +46,8 @@ cat > "$PLIST" <<EOF
 </plist>
 EOF
 
+echo "Enter this account's login password, for the agent's Screen Sharing wake."
+security add-generic-password -U -s stagehand-vnc -a "$USER" -w
 launchctl bootstrap "$DOMAIN" "$PLIST"
 echo "StagehandAgent running for uid $OWNER."
 echo "Approve it in System Settings > Privacy & Security under Accessibility and Screen Recording, then switch back."

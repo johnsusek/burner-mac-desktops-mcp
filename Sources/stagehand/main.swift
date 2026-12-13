@@ -4,7 +4,7 @@ import StagehandShared
 let usage = """
   usage: stagehand <command> [args]
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
-    display                        stage session, permissions and displays
+    display                        stage session, permissions, renderer wake and displays
     shot [x,y,w,h] [--1x] [--out FILE]
                                    capture the stage screen (or a region in points on one display) at the
                                    display's scale, or 1x with --1x, to FILE or a temp file; prints the path,

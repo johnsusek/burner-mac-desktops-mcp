@@ -10,16 +10,21 @@ A small agent app runs in the stage account's session and answers `stagehand` ov
 - A second user account to act as the stage account.
 - A Developer ID Application signing identity in your keychain. The agent's Accessibility and Screen Recording grants are tied to its signature, so each build has to be signed by the same identity for the grants to survive an update. `build.sh` uses the first Developer ID Application identity it finds; set `STAGEHAND_IDENTITY` to pick another.
 - In the stage account, StagehandAgent needs Accessibility (to post events and move windows) and Screen Recording (for `shot` and `stream`).
+- Screen Sharing turned on in System Settings > General > Sharing, with the stage account allowed to connect.
 
 ## Install
 
 1. Create the stage account and log into it once, then switch back to your own account.
 2. In your account, run `./build.sh`. It builds and signs both programs, installs the client to `~/.local/bin/stagehand`, and publishes the agent and `install.sh` to `/Users/Shared/stagehand`.
-3. Switch to the stage account, open Terminal there, and run `/Users/Shared/stagehand/install.sh`. It copies the agent to the stage account's `~/Applications` and installs a LaunchAgent that starts it at every login.
+3. Switch to the stage account, open Terminal there, and run `/Users/Shared/stagehand/install.sh`. It copies the agent to the stage account's `~/Applications`, asks for the stage account's password and stores it in that account's login keychain, and installs a LaunchAgent that starts it at every login.
 4. Still in the stage account, allow StagehandAgent under System Settings > Privacy & Security > Accessibility and Screen Recording, then switch back.
 5. Check it with `stagehand display`.
 
-After you change stagehand, run `./build.sh` again. The running agent replaces itself with the new build, so you don't need to visit the stage account. `install.sh` only needs another run if the LaunchAgent changes. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
+After you change stagehand, run `./build.sh` again. The running agent replaces itself with the new build, so you don't need to visit the stage account. `install.sh` only needs another run if the LaunchAgent changes or the stage password does. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
+
+## Renderer wake
+
+A switched-out session renders Metal content (web pages, WebKit views, GPU-drawn terminals) blank until a Screen Sharing viewer has attached to it. Each time the stage session switches out, the agent connects to the local Screen Sharing server as the stage account, pulls frames for 10 seconds and disconnects; rendering then stays on until the stage account logs out. If `display` reports the wake failed, shots of web content will be blank.
 
 ## Commands
 
@@ -27,7 +32,7 @@ Coordinates are global points with the origin at the top left of the main displa
 
 | Command | Does |
 | --- | --- |
-| `stagehand display` | Prints the stage user, whether the agent holds Accessibility and Screen Recording, and each display's origin, size in points and scale. |
+| `stagehand display` | Prints the stage user, whether the agent holds Accessibility and Screen Recording, the result of the last renderer wake, and each display's origin, size in points and scale. |
 | `stagehand shot [x,y,w,h] [--1x] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale (one pixel per point with `--1x`); writes it to FILE or a temp file and prints the path. On stderr it prints the point each pixel maps to, such as `pixel px,py is point 100 + px/2, 40 + py/2`. A region has to fit on one display. |
 | `stagehand stream [--count N] [--out DIR]` | Saves N frames (default 4) of the live view, JPEGs at one pixel per point and about 4 a second, to DIR or a temp folder and prints each path. |
 | `stagehand move X,Y` | Moves the pointer. |
@@ -55,6 +60,6 @@ Don't use `run` to send Apple events to other apps (`osascript -e 'tell applicat
 
 `build.sh` creates `/Users/Shared/stagehand` owned by your account with mode 1777 (sticky and world-writable), so the stage account can create the socket there and no one else can delete or replace what the two accounts put in it. `install.sh` refuses to run in the folder owner's account and starts the agent with `--allow-uid` set to the folder owner's uid. The agent makes the socket mode 0666, reads the peer's uid from each connection with `getpeereid`, and closes any connection from another uid before reading it, logging the refusal.
 
-Any process running as your account controls the stage account, because `run` executes any shell command there. Screenshots come back over the socket and are never written to the shared folder. `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer).
+Any process running as your account controls the stage account, because `run` executes any shell command there. The stage password stays in the stage account's login keychain, readable without a prompt only by `/usr/bin/security`, which the agent runs to fetch it; it is sent only to Screen Sharing on 127.0.0.1, encrypted with the session's Diffie-Hellman key. Screenshots come back over the socket and are never written to the shared folder. `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer).
 
 The client doesn't check who is listening on the socket. On a Mac with other local accounts, one of them could bind `agent.sock` while the agent is not running and read the commands you send. Apps passed to `install` are copied into `/Users/Shared/stagehand/drop`, where every local account can read them until the agent has copied them and the client deletes them.
