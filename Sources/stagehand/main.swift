@@ -22,6 +22,10 @@ let usage = """
     run COMMAND...                 run a shell command in the stage GUI session; prints its output
     install APP                    copy an .app into the stage account's ~/Applications and relaunch it
     update                         replace the running agent with the one published by build.sh
+    password USER                  store the stage account's password in this account's keychain
+    login                          log the stage account in over Screen Sharing and wait for its agent
+    logout                         quit every stage app and log the stage account out
+    wake                           attach a Screen Sharing viewer so the stage session draws Metal content
   """
 
 func fail(_ message: String, status: Int32 = 1) -> Never {
@@ -58,6 +62,33 @@ func option(_ name: String) -> String? {
   let value = args[flag + 1]
   args.removeSubrange(flag...flag + 1)
   return value
+}
+
+// Session commands talk to Screen Sharing from this account, so they work while the stage account is logged out.
+if ["password", "login", "logout", "wake"].contains(command) {
+  do {
+    switch command {
+    case "password":
+      guard args.count == 1 else { fail("usage: password USER") }
+      try ScreenSharing.storePassword(user: args[0])
+    case "login": print(try await Stagehand.login())
+    case "logout": print(try await Stagehand.logout())
+    default: try await Stagehand.wake()
+    }
+  } catch {
+    fail("\(error)")
+  }
+
+  exit(0)
+}
+
+// A blank capture is no use, so shots and streams first wake a switched-out session's renderer if the agent says so.
+if ["shot", "stream"].contains(command) {
+  do {
+    if try await Stagehand.wakeIfNeeded() { FileHandle.standardError.write(Data("stagehand: woke the stage renderer\n".utf8)) }
+  } catch {
+    fail("renderer wake: \(error)")
+  }
 }
 
 if command == "stream" {

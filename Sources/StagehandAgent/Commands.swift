@@ -177,6 +177,35 @@ func update() throws -> String {
   return "updated \(installed.path); restarting"
 }
 
+// Quits every app the way the Quit menu does and force-quits whatever is left after 10 seconds (an app showing a
+// save dialog, for one). Finder is left to the logout, because force-quitting it only relaunches it.
+// Then it presses the Apple menu's Log Out shortcut (Option-Shift-Command-Q) in Finder, through the session event tap
+// like every other key, so this session's own loginwindow logs it out.
+// Ruled out: `launchctl reboot logout` logged out the console user instead; loginwindow runs with real uid 0, so this
+// account can't signal it; an Apple event to loginwindow needs Automation consent no one can give while switched out.
+func logout() throws -> String {
+  let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder" }
+  apps.forEach { $0.terminate() }
+  func running() -> [NSRunningApplication] { apps.filter { kill($0.processIdentifier, 0) == 0 } }
+
+  for _ in 0..<40 where !running().isEmpty { usleep(250_000) }
+
+  let stuck = running()
+  stuck.forEach { $0.forceTerminate() }
+  guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, finder.activate() else { throw CommandError("Finder did not activate, so the logout shortcut has nowhere to go") }
+
+  DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
+    do {
+      try press(12, modifiers: ["option", "shift", "cmd"])
+    } catch {
+      log("logout shortcut failed: \(error)")
+    }
+  }
+
+  let names = stuck.map { $0.localizedName ?? "pid \($0.processIdentifier)" }
+  return "quit \(apps.count) apps\(names.isEmpty ? "" : ", force-quit \(names.joined(separator: ", "))"); logging out \(NSUserName())"
+}
+
 func handle(_ request: Request) -> Response {
   let args = request.args
 
@@ -192,6 +221,12 @@ func handle(_ request: Request) -> Response {
       return Response(ok: true, output: pointerCheck(try point(args[0])))
     case "install": return Response(ok: true, output: try install(args))
     case "update": return Response(ok: true, output: try update())
+    case "logout": return Response(ok: true, output: try logout())
+    case "wakestate": return Response(ok: true, output: wakeLock.withLock { wakeNeeded } ? "needed" : "not needed")
+
+    case "woke":
+      guard args.count == 2, ["ok", "failed"].contains(args[0]) else { throw CommandError("usage: woke ok|failed STATUS") }
+      setWake(needed: args[0] == "failed", args[1])
     case "windows": return Response(ok: true, output: try windowList(args))
     case "place": try place(args)
     case "activate": try activate(args)

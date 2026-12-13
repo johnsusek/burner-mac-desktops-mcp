@@ -6,13 +6,14 @@ public enum StagehandError: Error, CustomStringConvertible {
   case noAnswer
   case timedOut(seconds: Int)
   case refused(String)
+  case screenSharing(String)
 
   public var description: String {
     switch self {
-    case .noAgent(let path, let reason): "no agent at \(path) (\(reason)); log into the stage account and run \(sharedRoot)/install.sh there"
+    case .noAgent(let path, let reason): "no agent at \(path) (\(reason)); log the stage account in with `stagehand login`, or run \(sharedRoot)/install.sh there if the agent is not installed"
     case .noAnswer: "the agent closed the connection without an answer (wrong uid? see ~/Library/Logs/stagehand-agent.log in the stage account)"
     case .timedOut(let seconds): "the agent did not answer within \(seconds) seconds"
-    case .refused(let message): message
+    case .refused(let message), .screenSharing(let message): message
     }
   }
 }

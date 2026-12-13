@@ -23,6 +23,7 @@ signal(SIGPIPE, SIG_IGN)
 CGRequestPostEventAccess()
 CGRequestScreenCaptureAccess()
 
+watchSessionForWake()
 let listener = socket(AF_UNIX, SOCK_STREAM, 0)
 guard listener >= 0 else { fail("socket: \(errnoText())") }
 unlink(socketPath)
@@ -63,5 +64,4 @@ Thread.detachNewThread {
 // NSWorkspace's list of running apps only follows launches and quits in a process running as an NSApplication;
 // a bare run loop keeps the list from startup forever.
 NSApplication.shared.setActivationPolicy(.accessory)
-watchSessionForWake()
 NSApplication.shared.run()
