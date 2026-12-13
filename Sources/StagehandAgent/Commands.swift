@@ -176,10 +176,9 @@ func update() throws -> String {
 
 // Quits every app the way the Quit menu does and force-quits whatever is left after 10 seconds (an app showing a
 // save dialog, for one). Finder is left to the logout, because force-quitting it only relaunches it.
-// Then it presses the Apple menu's Log Out shortcut (Option-Shift-Command-Q) in Finder, through the session event tap
-// like every other key, so this session's own loginwindow logs it out.
+// Then it sends "really log out" to this session's own loginwindow, picked by pid, which works on a locked screen too.
 // Ruled out: `launchctl reboot logout` logged out the console user instead; loginwindow runs with real uid 0, so this
-// account can't signal it; an Apple event to loginwindow needs Automation consent no one can give while switched out.
+// account can't signal it; the Log Out shortcut goes nowhere while the screen is locked.
 func logout() throws -> String {
   let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder" }
   apps.forEach { $0.terminate() }
@@ -189,13 +188,16 @@ func logout() throws -> String {
 
   let stuck = running()
   stuck.forEach { $0.forceTerminate() }
-  guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, finder.activate() else { throw CommandError("Finder did not activate, so the logout shortcut has nowhere to go") }
+  // runningApplications lists only this session's apps, so this is never another session's loginwindow.
+  guard let loginwindow = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first else { throw CommandError("this session has no loginwindow to log it out") }
+  let target = NSAppleEventDescriptor(processIdentifier: loginwindow.processIdentifier)
+  let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReallyLogOut), targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
 
   DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
     do {
-      try press(12, modifiers: ["option", "shift", "cmd"])
+      _ = try event.sendEvent(options: [.noReply], timeout: 10)
     } catch {
-      log("logout shortcut failed: \(error)")
+      log("logout event failed: \(error)")
     }
   }
 

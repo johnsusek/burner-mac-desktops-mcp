@@ -33,7 +33,7 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 
 ## Login and logout
 
-`stagehand login` connects to the local Screen Sharing server as the stage account. When that account is logged out, Screen Sharing logs it in and the new session runs beside yours like a fast-user-switching one. The command returns once the agent in that session answers. `stagehand logout` quits every app in the stage session, force-quits any still open after 10 seconds (unsaved work in them is lost), then logs the account out. Each login dismisses the System Settings notices (background items, added extensions) that macOS shows at login, since Do Not Disturb doesn't hold them back. `stagehand dismiss` does the same at any time. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
+`stagehand login` connects to the local Screen Sharing server as the stage account. When that account is logged out, Screen Sharing logs it in and the new session runs beside yours like a fast-user-switching one. The command returns once the agent in that session answers. `stagehand logout` quits every app in the stage session, force-quits any still open after 10 seconds (unsaved work in them is lost), then logs the account out, even from a locked screen. Each login dismisses the System Settings notices (background items, added extensions) that macOS shows at login, since Do Not Disturb doesn't hold them back. `stagehand dismiss` does the same at any time. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
 
 ## Captures
 
