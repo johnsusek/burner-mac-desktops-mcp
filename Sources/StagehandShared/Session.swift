@@ -17,7 +17,11 @@ extension Stagehand {
     let deadline = Date().addingTimeInterval(timeout)
 
     while Date() < deadline {
-      if (try? await send("display", user: user, timeout: 5))?.ok == true { return "logged in \(user)" }
+      if (try? await send("display", user: user, timeout: 5))?.ok == true {
+        // Every login brings back the System Settings notices that Do Not Disturb doesn't hold, over its first seconds.
+        try await Task.sleep(for: .seconds(5))
+        return "logged in \(user), dismissed \(try await dismissBanners(user: user)) notices"
+      }
 
       try await Task.sleep(for: .seconds(1))
     }

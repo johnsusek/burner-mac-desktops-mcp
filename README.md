@@ -23,7 +23,7 @@ After you change stagehand, run `./build.sh` again. Agents in logged-in stage ac
 
 ## Stage accounts
 
-`create` makes an admin account with a random 24-character password and stores the password in your login keychain, so no one ever types it. It also skips Setup Assistant at the account's first login, installs the agent and a LaunchAgent that starts it at every login, and logs the account in. Stage accounts have the screen saver off, because a session that locks has no one to unlock it. The agent needs Accessibility to post events and move windows. macOS stores that grant once per Mac, not per account, matched to the agent's signature, so you allow StagehandAgent under System Settings > Privacy & Security > Accessibility once, in any account. Do that if `display` shows `accessibility (post events): false`.
+`create` makes an admin account with a random 24-character password and stores the password in your login keychain, so no one ever types it. It also skips Setup Assistant at the account's first login, installs the agent and a LaunchAgent that starts it at every login, and logs the account in. Stage accounts have the screen saver off, because a session that locks has no one to unlock it, and a new account gets Do Not Disturb turned on after its first login. The agent needs Accessibility to post events and move windows. macOS stores that grant once per Mac, not per account, matched to the agent's signature, so you allow StagehandAgent under System Settings > Privacy & Security > Accessibility once, in any account. Do that if `display` shows `accessibility (post events): false`.
 
 Keyboards, mice and trackpads are shared by every session, and each session writes its own account's input settings (modifier keys, key repeat, tracking and scrolling) to them when it logs in or a device reconnects. A stage account with default settings would undo yours, so it holds a copy of them. `setup` and `create` write the copy before the account's first login, and every `stagehand` command refreshes it in a logged-in stage account after you change yours. `login` refuses a logged-out account whose copy is out of date, until `stagehand setup USER` gives it a new one.
 
@@ -33,7 +33,7 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 
 ## Login and logout
 
-`stagehand login` connects to the local Screen Sharing server as the stage account. When that account is logged out, Screen Sharing logs it in and the new session runs beside yours like a fast-user-switching one. The command returns once the agent in that session answers. `stagehand logout` quits every app in the stage session, force-quits any still open after 10 seconds (unsaved work in them is lost), then logs the account out. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
+`stagehand login` connects to the local Screen Sharing server as the stage account. When that account is logged out, Screen Sharing logs it in and the new session runs beside yours like a fast-user-switching one. The command returns once the agent in that session answers. `stagehand logout` quits every app in the stage session, force-quits any still open after 10 seconds (unsaved work in them is lost), then logs the account out. Each login dismisses the System Settings notices (background items, added extensions) that macOS shows at login, since Do Not Disturb doesn't hold them back. `stagehand dismiss` does the same at any time. The agent logs to `~/Library/Logs/stagehand-agent.log` in the stage account.
 
 ## Captures
 
@@ -53,6 +53,7 @@ Coordinates are global points with the origin at the top left of the main displa
 | `stagehand display` | Prints the stage user, whether the agent holds Accessibility, and each display's origin, size in points and scale. |
 | `stagehand shot [x,y,w,h] [--1x] [--out FILE]` | Captures the stage screen, or a region in points, as a PNG at the display's scale (one pixel per point with `--1x`); writes it to FILE or a temp file and prints the path. On stderr it prints the point each pixel maps to, such as `pixel px,py is point 100 + px/2, 40 + py/2`. A region has to fit on one display. |
 | `stagehand stream [--count N] [--out DIR]` | Saves N frames (default 4) of the live view, JPEGs at one pixel per point and about 4 a second, to DIR or a temp folder and prints each path. |
+| `stagehand dismiss` | Swipes away the notification banners at the top right of the main display and prints how many went. |
 | `stagehand move X,Y` | Moves the pointer. |
 | `stagehand pointer X,Y` | Moves the pointer and prints where the stage session reads it back, to check that input reaches it. |
 | `stagehand scroll X,Y LINES` | Scrolls by LINES (-500 to 500) at a point; negative scrolls the content down. |

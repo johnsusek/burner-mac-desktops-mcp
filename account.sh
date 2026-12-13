@@ -95,12 +95,18 @@ EOF
   chown "$NAME:staff" "$plist"
 
   # A stage session that starts its screen saver locks, and nobody is there to unlock it.
-  local uuid saver
+  local uuid saver hotkeys
   uuid=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/ { print $4 }')
   saver="$home/Library/Preferences/ByHost/com.apple.screensaver.$uuid"
   install -d -o "$NAME" -g staff "$home/Library/Preferences/ByHost"
   defaults write "$saver" idleTime -int 0
   chown "$NAME:staff" "$saver.plist"
+
+  # Do Not Disturb has no setting a script can write, only a shortcut (hotkey 175), bound here to ctrl-option-cmd-D,
+  # which `stagehand create` presses once.
+  hotkeys="$home/Library/Preferences/com.apple.symbolichotkeys"
+  defaults write "$hotkeys" AppleSymbolicHotKeys -dict-add 175 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>100</integer><integer>2</integer><integer>1835008</integer></array><key>type</key><string>standard</string></dict></dict>'
+  chown "$NAME:staff" "$hotkeys.plist"
 
   # Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings
   # to them when it starts, so the account gets the owner's settings (on stdin) before it logs in.

@@ -26,7 +26,9 @@ extension Stagehand {
     }
 
     recordSync(user, inputs)
-    return try await login(user: user)
+    let loggedIn = try await login(user: user)
+    try await toggleDoNotDisturb(user: user)
+    return "\(loggedIn), turned on Do Not Disturb"
   }
 
   // Installs the agent in an existing account, whose password `stagehand password` has stored.
