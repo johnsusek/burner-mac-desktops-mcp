@@ -1,14 +1,13 @@
+import CoreGraphics
 import Foundation
 
 // One request per connection: the client writes a JSON Request and shuts down its write side,
 // the agent answers with a JSON Response and closes.
-//
-// `stream` is the exception. After the same Request, the agent writes frames until the client closes:
-// each frame is a 4-byte big-endian length and then that many bytes (see `encodeFrame`). The first frame
-// is a JSON Response; when it is not ok the agent closes, and when it is ok its output is the frame size
-// as "WxH" and every later frame is a JPEG of the main display at one pixel per point.
 public let sharedRoot = "/Users/Shared/stagehand"
-public let socketPath = sharedRoot + "/agent.sock"
+
+// Each stage account's folder is made by `account.sh setup` and only that account can write it,
+// so no other account can put a socket where its agent's should be.
+public func socketPath(_ user: String) -> String { "\(sharedRoot)/\(user)/agent.sock" }
 
 public struct Request: Codable {
   public var command: String
@@ -23,18 +22,24 @@ public struct Request: Codable {
 public struct Response: Codable {
   public var ok: Bool
   public var output: String
-  public var image: Data?
 
-  public init(ok: Bool, output: String, image: Data? = nil) {
+  public init(ok: Bool, output: String) {
     self.ok = ok
     self.output = output
-    self.image = image
   }
 }
 
-public func encodeFrame(_ payload: Data) -> Data {
-  var length = UInt32(payload.count).bigEndian
-  return Data(bytes: &length, count: 4) + payload
+// The agent's `displays` answer, as JSON: each display's frame in global points.
+public struct Display: Codable {
+  public var id: UInt32
+  public var frame: CGRect
+  public var main: Bool
+
+  public init(id: UInt32, frame: CGRect, main: Bool) {
+    self.id = id
+    self.frame = frame
+    self.main = main
+  }
 }
 
 package func errnoText() -> String { String(cString: strerror(errno)) }
@@ -63,12 +68,6 @@ package func readExactly(_ descriptor: Int32, _ count: Int) -> Data? {
     return true
   }
   return complete ? data : nil
-}
-
-package func readFrame(_ descriptor: Int32) -> Data? {
-  guard let header = readExactly(descriptor, 4) else { return nil }
-  let length = header.reduce(0) { $0 << 8 | Int($1) }
-  return readExactly(descriptor, length)
 }
 
 @discardableResult

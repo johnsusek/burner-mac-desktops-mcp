@@ -2,9 +2,15 @@ import Foundation
 import StagehandShared
 
 let usage = """
-  usage: stagehand <command> [args]
+  usage: stagehand [--user USER] <command> [args]
+  --user picks the stage account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
-    display                        stage session, permissions, renderer wake and displays
+    users                          list stage accounts and whether each is logged in
+    create USER                    make a stage account, set it up and log it in (sudo asks in Terminal)
+    setup USER                     install the agent in an existing account (sudo asks in Terminal)
+    delete USER                    log a stage account out and delete it with its home folder (sudo asks in Terminal)
+    password USER                  store an existing account's password in this account's keychain
+    display                        stage user, Accessibility grant and displays
     shot [x,y,w,h] [--1x] [--out FILE]
                                    capture the stage screen (or a region in points on one display) at the
                                    display's scale, or 1x with --1x, to FILE or a temp file; prints the path,
@@ -22,10 +28,8 @@ let usage = """
     run COMMAND...                 run a shell command in the stage GUI session; prints its output
     install APP                    copy an .app into the stage account's ~/Applications and relaunch it
     update                         replace the running agent with the one published by build.sh
-    password USER                  store the stage account's password in this account's keychain
     login                          log the stage account in over Screen Sharing and wait for its agent
     logout                         quit every stage app and log the stage account out
-    wake                           attach a Screen Sharing viewer so the stage session draws Metal content
   """
 
 func fail(_ message: String, status: Int32 = 1) -> Never {
@@ -53,8 +57,6 @@ func publish(app path: String) -> String {
 
 signal(SIGPIPE, SIG_IGN)
 var args = Array(CommandLine.arguments.dropFirst())
-guard let command = args.first, !["-h", "--help", "help"].contains(command) else { fail(usage, status: 2) }
-args.removeFirst()
 
 func option(_ name: String) -> String? {
   guard let flag = args.firstIndex(of: name) else { return nil }
@@ -64,16 +66,26 @@ func option(_ name: String) -> String? {
   return value
 }
 
-// Session commands talk to Screen Sharing from this account, so they work while the stage account is logged out.
-if ["password", "login", "logout", "wake"].contains(command) {
+// --user goes before the command, so it never takes text meant for `run` or `type`.
+let namedUser = args.first == "--user" ? option("--user") : nil
+guard let command = args.first, !["-h", "--help", "help"].contains(command) else { fail(usage, status: 2) }
+args.removeFirst()
+
+// Account commands name their account; they run as this account and work while the stage account is logged out.
+if ["users", "create", "setup", "delete", "password"].contains(command) {
+  guard command == "users" ? args.isEmpty : args.count == 1 else { fail(command == "users" ? "usage: users" : "usage: \(command) USER") }
+
   do {
     switch command {
-    case "password":
-      guard args.count == 1 else { fail("usage: password USER") }
-      try ScreenSharing.storePassword(user: args[0])
-    case "login": print(try await Stagehand.login())
-    case "logout": print(try await Stagehand.logout())
-    default: try await Stagehand.wake()
+    case "users":
+      for user in Stagehand.users() {
+        let loggedIn = (try? await Stagehand.send("display", user: user, timeout: 5))?.ok == true
+        print("\(user)\(loggedIn ? " logged in" : "")")
+      }
+    case "create": print(try await Stagehand.create(user: args[0]))
+    case "setup": print(try await Stagehand.setup(user: args[0]))
+    case "delete": print(try await Stagehand.delete(user: args[0]))
+    default: try ScreenSharing.storePassword(user: args[0])
     }
   } catch {
     fail("\(error)")
@@ -82,13 +94,45 @@ if ["password", "login", "logout", "wake"].contains(command) {
   exit(0)
 }
 
-// A blank capture is no use, so shots and streams first wake a switched-out session's renderer if the agent says so.
-if ["shot", "stream"].contains(command) {
+let user: String
+
+if let named = namedUser {
+  user = named
+} else {
+  let users = Stagehand.users()
+  guard users.count == 1 else { fail(users.isEmpty ? "no stage account; make one with `stagehand create USER`" : "pick a stage account with --user: \(users.joined(separator: ", "))") }
+  user = users[0]
+}
+
+// Session commands talk to Screen Sharing from this account, so they work while the stage account is logged out.
+if ["login", "logout"].contains(command) {
   do {
-    if try await Stagehand.wakeIfNeeded() { FileHandle.standardError.write(Data("stagehand: woke the stage renderer\n".utf8)) }
+    print(command == "login" ? try await Stagehand.login(user: user) : try await Stagehand.logout(user: user))
   } catch {
-    fail("renderer wake: \(error)")
+    fail("\(error)")
   }
+
+  exit(0)
+}
+
+// Captures come over Screen Sharing from this account; the agent only reports where the displays are.
+if command == "shot" {
+  let outFile = option("--out")
+  let onePixelPerPoint = args.contains("--1x")
+  args.removeAll { $0 == "--1x" }
+  guard args.count <= 1 else { fail("usage: shot [x,y,w,h] [--1x] [--out FILE]") }
+  let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
+
+  do {
+    let (png, mapping) = try await Stagehand.shot(user: user, region: try args.first.map(rect), onePixelPerPoint: onePixelPerPoint)
+    try png.write(to: destination)
+    print(destination.path)
+    FileHandle.standardError.write(Data("\(mapping)\n".utf8))
+  } catch {
+    fail("\(error)")
+  }
+
+  exit(0)
 }
 
 if command == "stream" {
@@ -100,7 +144,7 @@ if command == "stream" {
   do {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-    for try await frame in Stagehand.stream() {
+    for try await frame in Stagehand.stream(user: user) {
       saved += 1
       let file = folder.appendingPathComponent(String(format: "frame-%04d.jpg", saved))
       try frame.write(to: file)
@@ -115,7 +159,6 @@ if command == "stream" {
   exit(0)
 }
 
-let outFile = command == "shot" ? option("--out") : nil
 if command == "run" { args = [args.joined(separator: " ")] }
 
 if command == "install" {
@@ -126,7 +169,10 @@ if command == "install" {
 let response: Response
 
 do {
-  response = try await Stagehand.send(command, args)
+  // A device that reconnects makes every session write its input settings again, so the stage copy stays current.
+  // An agent too old to take them gets them on the first command after its update.
+  if command != "update" { try await Stagehand.syncInputs(user: user) }
+  response = try await Stagehand.send(command, args, user: user)
 } catch {
   fail("\(error)")
 }
@@ -135,18 +181,4 @@ do {
 if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) }
 
 guard response.ok else { fail(response.output) }
-
-if let image = response.image {
-  let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
-
-  do {
-    try image.write(to: destination)
-  } catch {
-    fail("could not write \(destination.path): \(error.localizedDescription)")
-  }
-
-  print(destination.path)
-  FileHandle.standardError.write(Data("\(response.output)\n".utf8))
-} else if !response.output.isEmpty {
-  print(response.output, terminator: response.output.hasSuffix("\n") ? "" : "\n")
-}
+if !response.output.isEmpty { print(response.output, terminator: response.output.hasSuffix("\n") ? "" : "\n") }

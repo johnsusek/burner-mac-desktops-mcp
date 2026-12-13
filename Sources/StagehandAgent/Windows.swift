@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import StagehandShared
 
 // Window listing and placement through Accessibility, which the agent already holds,
 // so nothing needs the Automation permission (whose prompts can't be answered while the session is switched out).
@@ -61,3 +62,4 @@ func activate(_ args: [String]) throws {
   try need(args, 1, "activate APP")
   guard try runningApp(args[0]).activate() else { throw CommandError("\(args[0]) did not activate") }
 }
+

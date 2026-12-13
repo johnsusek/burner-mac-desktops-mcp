@@ -8,28 +8,37 @@ import Foundation
 public enum ScreenSharing {
   static let keychainService = "stagehand-vnc"
 
-  // Stores the stage account's password in this account's login keychain; /usr/bin/security prompts for it on the terminal.
-  public static func storePassword(user: String) throws {
+  // Stage passwords live in this account's login keychain, one item per stage account, created and read only through
+  // /usr/bin/security, which is then on the item's access list and reads it without a prompt.
+  // With no password given, security prompts for it on the terminal; a given one goes in on its stdin, never in arguments.
+  public static func storePassword(user: String, password: String? = nil) throws {
     let process = Process()
+    let input = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-    process.arguments = ["add-generic-password", "-U", "-s", keychainService, "-a", user, "-w"]
+    process.arguments = password == nil ? ["add-generic-password", "-U", "-s", keychainService, "-a", user, "-w"] : ["-i"]
+    if password != nil { process.standardInput = input }
     try process.run()
+
+    if let password {
+      input.fileHandleForWriting.write(Data("add-generic-password -U -s \(keychainService) -a \(user) -w \(password)\n".utf8))
+      try input.fileHandleForWriting.close()
+    }
+
     process.waitUntilExit()
     guard process.terminationStatus == 0 else { throw StagehandError.screenSharing("security could not store the password (exit \(process.terminationStatus))") }
   }
 
-  // Read through /usr/bin/security, which created the item and so is on its access list without a prompt.
-  // The item's account is the stage user's short name.
-  public static func credentials() throws -> (user: String, password: String) {
-    let attributes = try security(["find-generic-password", "-s", keychainService])
-    guard let match = attributes.firstMatch(of: #/"acct"<blob>="([^"]+)"/#) else { throw StagehandError.screenSharing("no keychain item \(keychainService) has an account name") }
-    let user = String(match.1)
-    var password = try security(["find-generic-password", "-s", keychainService, "-a", user, "-w"])
+  public static func password(user: String) throws -> String {
+    var password = try security(["find-generic-password", "-s", keychainService, "-a", user, "-w"], or: "no keychain item \(keychainService) for \(user) in this account; store its password with `stagehand password \(user)`")
     if password.hasSuffix("\n") { password.removeLast() }
-    return (user, password)
+    return password
   }
 
-  static func security(_ args: [String]) throws -> String {
+  public static func forgetPassword(user: String) throws {
+    _ = try security(["delete-generic-password", "-s", keychainService, "-a", user], or: "no keychain item \(keychainService) for \(user) to delete")
+  }
+
+  static func security(_ args: [String], or failure: String) throws -> String {
     let process = Process()
     let pipe = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
@@ -39,7 +48,7 @@ public enum ScreenSharing {
     try process.run()
     let output = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
-    guard process.terminationStatus == 0 else { throw StagehandError.screenSharing("no keychain item \(keychainService) in this account; store the stage password with `stagehand password USER`") }
+    guard process.terminationStatus == 0 else { throw StagehandError.screenSharing(failure) }
     return String(decoding: output, as: UTF8.self)
   }
 
@@ -66,12 +75,13 @@ public enum ScreenSharing {
     return stride(from: 0, to: digits.count, by: 2).map { UInt8(String(decoding: digits[$0..<$0 + 2], as: UTF8.self), radix: 16)! }
   }
 
-  // Connects as `user`, pulls frames for `hold` seconds and disconnects. Returns the number of frame bytes received.
-  // Blocks for the whole connection, up to a minute more while a login is in progress.
-  public static func view(user: String, password: String, hold: TimeInterval = 10) throws -> Int {
+  // Connects as `user` and attaches a viewer to their session, or logs them in when they have none, which can hold
+  // the answer back for up to a minute. Frames come raw as 32-bit BGRX.
+  public static func attach(user: String, password: String) throws -> Viewer {
     let connection = socket(AF_INET, SOCK_STREAM, 0)
     guard connection >= 0 else { throw StagehandError.screenSharing("socket: \(errnoText())") }
-    defer { close(connection) }
+    // The viewer owns the socket from here, so a failed handshake closes it.
+    let viewer = Viewer(connection: connection)
     var noSignal: Int32 = 1
     setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
     var address = sockaddr_in()
@@ -81,73 +91,47 @@ public enum ScreenSharing {
     let connected = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(connection, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
     guard connected == 0 else { throw StagehandError.screenSharing("connect to Screen Sharing on 127.0.0.1:5900: \(errnoText()); turn on Screen Sharing in System Settings > General > Sharing") }
 
-    func setTimeout(_ seconds: Double) {
-      var timeout = timeval(tv_sec: Int(seconds), tv_usec: Int32(seconds.truncatingRemainder(dividingBy: 1) * 1_000_000))
-      setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-    }
-
-    func receive(_ count: Int) throws -> [UInt8] {
-      guard let data = readExactly(connection, count) else { throw StagehandError.screenSharing("Screen Sharing closed the connection or stopped answering") }
-      return [UInt8](data)
-    }
-
-    func number(_ bytes: [UInt8]) -> Int { bytes.reduce(0) { $0 << 8 | Int($1) } }
-
-    func send(_ bytes: [UInt8]) throws {
-      guard writeAll(connection, Data(bytes)) else { throw StagehandError.screenSharing("write to Screen Sharing: \(errnoText())") }
-    }
-
-    setTimeout(5)
-    _ = try receive(12)
-    try send(Array("RFB 003.889\n".utf8))
-    let types = try receive(number(try receive(1)))
+    viewer.setTimeout(5)
+    _ = try viewer.receive(12)
+    try viewer.send(Array("RFB 003.889\n".utf8))
+    let types = try viewer.receive(number(try viewer.receive(1)))
     guard types.contains(30) else { throw StagehandError.screenSharing("Screen Sharing does not offer Apple DH auth (types \(types))") }
-    try send([30])
+    try viewer.send([30])
 
-    let header = try receive(4)
-    let keyLength = number(Array(header[2...]))
-    let prime = try receive(keyLength)
-    let serverPublic = try receive(keyLength)
+    let header = try viewer.receive(4)
+    let keyLength = number(header[2...])
+    let prime = try viewer.receive(keyLength)
+    let serverPublic = try viewer.receive(keyLength)
     var secret = [UInt8](repeating: 0, count: keyLength)
     _ = SecRandomCopyBytes(kSecRandomDefault, keyLength, &secret)
     let clientPublic = modPow(Array(header[0..<2]), secret, prime)
     let key = Array(Insecure.MD5.hash(data: modPow(serverPublic, secret, prime)))
-    try send(try aesECB(credentialBlock(user, password), key) + clientPublic)
-    guard number(try receive(4)) == 0 else { throw StagehandError.screenSharing("Screen Sharing refused the password for \(user); store it again with `stagehand password \(user)`") }
+    try viewer.send(try aesECB(credentialBlock(user, password), key) + clientPublic)
+    guard number(try viewer.receive(4)) == 0 else { throw StagehandError.screenSharing("Screen Sharing refused the password for \(user); store it again with `stagehand password \(user)`") }
 
     // 0xc1 makes the server describe the console session and wait for the client to pick one;
     // 0x01 would attach straight to the console.
-    try send([0xc1])
-    _ = try receive(20)
-    _ = try receive(number(try receive(4)))
-    _ = try receive(number(try receive(2)))
+    try viewer.send([0xc1])
+    let size = try viewer.receive(20)
+    _ = try viewer.receive(number(try viewer.receive(4)))
+    _ = try viewer.receive(number(try viewer.receive(2)))
 
     // Session request: length 200, a fixed header, this host's short name in 64 bytes, then the credentials again.
     // A logged-out user is logged in before the answer comes back.
     var hostName = [CChar](repeating: 0, count: 256)
     gethostname(&hostName, hostName.count)
     let host = Array((String(cString: hostName).split(separator: ".").first ?? "").utf8.prefix(63))
-    try send(hexBytes("00c80002000000000200") + host + [UInt8](repeating: 0, count: 64 - host.count) + (try aesECB(credentialBlock(user, password), key)))
-    setTimeout(60)
-    _ = try receive(number(try receive(2)))
+    try viewer.send(hexBytes("00c80002000000000200") + host + [UInt8](repeating: 0, count: 64 - host.count) + (try aesECB(credentialBlock(user, password), key)))
+    viewer.setTimeout(60)
+    _ = try viewer.receive(number(try viewer.receive(2)))
 
     // Viewer info as Screen Sharing.app sends it, then plain RFB in place of its 0x12 stream encryption setup:
-    // raw encoding only, and a 64x64 frame request every half second.
-    try send(hexBytes("2100003e0001000000020000000700000001000000000000001b0000000200000001b0000c0390000000000040000000000000000000000000000000000000000000"))
-    try send([2, 0, 0, 1, 0, 0, 0, 0])
-    setTimeout(0.5)
-    let deadline = Date().addingTimeInterval(hold)
-    var received = 0
-    var buffer = [UInt8](repeating: 0, count: 65536)
-
-    while Date() < deadline {
-      try send([3, received > 0 ? 1 : 0, 0, 0, 0, 0, 0, 64, 0, 64])
-      let count = read(connection, &buffer, buffer.count)
-      if count == 0 { break }
-      if count > 0 { received += count }
-    }
-
-    guard received > 0 else { throw StagehandError.screenSharing("Screen Sharing sent no frames") }
-    return received
+    // 32-bit little-endian pixels with red, green and blue at shifts 16, 8 and 0, in raw encoding only.
+    try viewer.send(hexBytes("2100003e0001000000020000000700000001000000000000001b0000000200000001b0000c0390000000000040000000000000000000000000000000000000000000"))
+    try viewer.send([0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0])
+    try viewer.send([2, 0, 0, 1, 0, 0, 0, 0])
+    viewer.width = number(size[0..<2])
+    viewer.height = number(size[2..<4])
+    return viewer
   }
 }

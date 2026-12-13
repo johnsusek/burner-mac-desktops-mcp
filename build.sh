@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds and signs StagehandAgent.app and the stagehand client, installs the client to ~/.local/bin,
-# and publishes the agent and install.sh to /Users/Shared/stagehand for the stage account.
-# If the agent is already running there, it is told to update itself.
+# and publishes the agent and account.sh to /Users/Shared/stagehand for the stage accounts.
+# Agents in logged-in stage accounts are told to update themselves.
 # Signs with STAGEHAND_IDENTITY, or else the keychain's first Developer ID Application identity.
 # Usage: ./build.sh
 set -euo pipefail
@@ -26,17 +26,19 @@ mkdir -p "$HOME/.local/bin"
 cp "$BIN/stagehand" "$CLIENT"
 echo "installed $CLIENT"
 
-# The shared folder is sticky and world-writable so the stage account can make the socket in it;
-# the agent itself only answers this account's uid.
+# Only this account writes the shared folder; account.sh gives each stage account a folder of its own for its socket.
 mkdir -p "$SHARED/drop"
-chmod 1777 "$SHARED"
+chmod 755 "$SHARED" "$SHARED/drop"
 rm -rf "$SHARED/StagehandAgent.app"
 ditto "$APP" "$SHARED/StagehandAgent.app"
-cp "$DIR/install.sh" "$SHARED/install.sh"
-chmod 755 "$SHARED/install.sh"
-echo "published $SHARED/StagehandAgent.app and install.sh"
+cp "$DIR/account.sh" "$SHARED/account.sh"
+chmod 755 "$SHARED/account.sh"
+echo "published $SHARED/StagehandAgent.app and account.sh"
 
-"$CLIENT" update || exit 0
-sleep 2
-"$CLIENT" display >/dev/null || { echo "the agent did not come back; see ~/Library/Logs/stagehand-agent.log in the stage account"; exit 1; }
-echo "agent updated and back up"
+"$CLIENT" users | while read -r user state _; do
+  [ "$state" = "logged" ] || { echo "$user is logged out; run \`stagehand --user $user update\` after its next login"; continue; }
+  "$CLIENT" --user "$user" update >/dev/null
+  sleep 2
+  "$CLIENT" --user "$user" display >/dev/null || { echo "$user's agent did not come back; see ~/Library/Logs/stagehand-agent.log in that account"; exit 1; }
+  echo "updated $user's agent"
+done

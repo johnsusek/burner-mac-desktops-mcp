@@ -4,8 +4,8 @@ import Foundation
 import StagehandShared
 
 // Runs in the stage account's GUI session (started by its LaunchAgent) and serves the single uid given by
-// --allow-uid. Each connection gets a thread; commands run one at a time, while streams run alongside them. Everything it runs belongs to that GUI session and uses this
-// app's Accessibility and Screen Recording grants.
+// --allow-uid. Each connection gets a thread and commands run one at a time. Everything it runs belongs to that GUI
+// session and uses this app's Accessibility grant.
 
 func log(_ message: String) { FileHandle.standardError.write(Data("\(Date()) \(message)\n".utf8)) }
 
@@ -16,21 +16,33 @@ func fail(_ message: String) -> Never {
 
 let arguments = CommandLine.arguments
 
+// account.sh runs the published agent as root with the owner's input settings on stdin, to write them into a stage
+// account's preference files before it logs in.
+if arguments.count == 4, arguments[1] == "--write-inputs" {
+  do {
+    try InputSettings.write(FileHandle.standardInput.readDataToEndOfFile(), home: arguments[2], owner: arguments[3])
+  } catch {
+    fail("\(error)")
+  }
+
+  exit(0)
+}
+
 guard let flagIndex = arguments.firstIndex(of: "--allow-uid"), flagIndex + 1 < arguments.count, let allowedUID = uid_t(arguments[flagIndex + 1]) else { fail("usage: StagehandAgent --allow-uid UID") }
 
 // A client that hangs up before its answer would otherwise kill the agent on the write.
 signal(SIGPIPE, SIG_IGN)
 CGRequestPostEventAccess()
-CGRequestScreenCaptureAccess()
 
-watchSessionForWake()
+let listenPath = socketPath(NSUserName())
+guard FileManager.default.fileExists(atPath: (listenPath as NSString).deletingLastPathComponent) else { fail("no folder for \(listenPath); run `stagehand setup \(NSUserName())` in the controlling account") }
 let listener = socket(AF_UNIX, SOCK_STREAM, 0)
 guard listener >= 0 else { fail("socket: \(errnoText())") }
-unlink(socketPath)
-guard withSocketAddress(socketPath, { address, length in bind(listener, address, length) }) == 0 else { fail("bind \(socketPath): \(errnoText())") }
-chmod(socketPath, 0o666)
+unlink(listenPath)
+guard withSocketAddress(listenPath, { address, length in bind(listener, address, length) }) == 0 else { fail("bind \(listenPath): \(errnoText())") }
+chmod(listenPath, 0o666)
 guard listen(listener, 8) == 0 else { fail("listen: \(errnoText())") }
-log("listening on \(socketPath) for uid \(allowedUID)")
+log("listening on \(listenPath) for uid \(allowedUID)")
 
 func serve(_ connection: Int32) {
   defer { close(connection) }
@@ -47,7 +59,6 @@ func serve(_ connection: Int32) {
     return
   }
 
-  if request.command == "stream" { return streamScreen(connection, request.args) }
   let response = commandLock.withLock { handle(request) }
   writeAll(connection, (try? JSONEncoder().encode(response)) ?? Data())
 }

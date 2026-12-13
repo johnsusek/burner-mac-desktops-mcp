@@ -3,6 +3,18 @@ import CoreGraphics
 import Foundation
 import StagehandShared
 
+// Runs async work to completion from one of the agent's plain connection threads.
+func blocking<Value>(_ body: @escaping () async throws -> Value) throws -> Value {
+  let done = DispatchSemaphore(value: 0)
+  nonisolated(unsafe) var result: Result<Value, Error>?
+  Task {
+    do { result = .success(try await body()) } catch { result = .failure(error) }
+    done.signal()
+  }
+  done.wait()
+  return try result!.get()
+}
+
 struct CommandError: Error {
   let message: String
   init(_ message: String) { self.message = message }
@@ -12,14 +24,6 @@ func need(_ args: [String], _ count: Int, _ usage: String) throws {
   guard args.count == count else { throw CommandError("usage: \(usage)") }
 }
 
-// Every part must be a finite number, so a typo fails instead of leaving the other numbers to name a different place.
-func numbers(_ text: String, _ count: Int, _ shape: String) throws -> [Double] {
-  let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { Double($0.trimmingCharacters(in: .whitespaces)) }
-  let values = parts.compactMap { $0 }.filter(\.isFinite)
-  guard parts.count == count, values.count == count else { throw CommandError("expected \(shape) but got '\(text)'") }
-  return values
-}
-
 // The window server pins an off-screen point to the screen's edge, so an off-screen point would click there instead of failing.
 func point(_ text: String) throws -> CGPoint {
   let values = try numbers(text, 2, "X,Y")
@@ -27,12 +31,6 @@ func point(_ text: String) throws -> CGPoint {
   var count: UInt32 = 0
   guard CGGetDisplaysWithPoint(point, 0, nil, &count) == .success, count > 0 else { throw CommandError("\(text) is not on any display; coordinates are points, not screenshot pixels") }
   return point
-}
-
-func rect(_ text: String) throws -> CGRect {
-  let values = try numbers(text, 4, "x,y,w,h")
-  guard values[2] > 0, values[3] > 0 else { throw CommandError("width and height must be positive in '\(text)'") }
-  return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
 }
 
 // Output goes to a file, not a pipe: a background child (`run 'server &'`) keeps a pipe open
@@ -63,18 +61,17 @@ func runProcess(_ executable: String, _ args: [String], timeout: TimeInterval = 
   return (process.terminationStatus, String(decoding: try Data(contentsOf: outputURL), as: UTF8.self))
 }
 
-func displayReport() -> String {
-  var lines = [
-    "user: \(NSUserName())",
-    "accessibility (post events): \(CGPreflightPostEventAccess())",
-    "screen recording: \(CGPreflightScreenCaptureAccess())",
-    "renderer wake: \(wakeLock.withLock { wakeStatus })",
-  ]
+func activeDisplays() -> [CGDirectDisplayID] {
   var count: UInt32 = 0
   CGGetActiveDisplayList(0, nil, &count)
   var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
   CGGetActiveDisplayList(count, &displays, &count)
-  lines.append("active displays: \(count)")
+  return displays
+}
+
+func displayReport() -> String {
+  let displays = activeDisplays()
+  var lines = ["user: \(NSUserName())", "accessibility (post events): \(CGPreflightPostEventAccess())", "active displays: \(displays.count)"]
 
   for display in displays {
     let bounds = CGDisplayBounds(display)
@@ -146,7 +143,7 @@ func openTarget(_ args: [String]) async throws -> String {
 }
 
 // The published copy must meet this agent's designated requirement (same bundle id and signer):
-// anything else would lose the Accessibility and Screen Recording grants, or be someone else's code
+// anything else would lose the Accessibility grant, or be someone else's code
 // planted in the world-writable shared folder.
 func checkSignature(_ candidate: URL) throws {
   var running: SecCode?
@@ -212,9 +209,9 @@ func handle(_ request: Request) -> Response {
   do {
     switch request.command {
     case "display": return Response(ok: true, output: displayReport())
-    case "shot":
-      let (png, mapping) = try blocking { try await shot(args) }
-      return Response(ok: true, output: mapping, image: png)
+    case "displays":
+      let displays = activeDisplays().map { Display(id: $0, frame: CGDisplayBounds($0), main: CGDisplayIsMain($0) != 0) }
+      return Response(ok: true, output: String(decoding: try JSONEncoder().encode(displays), as: UTF8.self))
     case "open": return Response(ok: true, output: try blocking { try await openTarget(args) })
     case "pointer":
       try need(args, 1, "pointer X,Y")
@@ -222,11 +219,10 @@ func handle(_ request: Request) -> Response {
     case "install": return Response(ok: true, output: try install(args))
     case "update": return Response(ok: true, output: try update())
     case "logout": return Response(ok: true, output: try logout())
-    case "wakestate": return Response(ok: true, output: wakeLock.withLock { wakeNeeded } ? "needed" : "not needed")
 
-    case "woke":
-      guard args.count == 2, ["ok", "failed"].contains(args[0]) else { throw CommandError("usage: woke ok|failed STATUS") }
-      setWake(needed: args[0] == "failed", args[1])
+    case "inputs":
+      guard args.count == 1, let snapshot = Data(base64Encoded: args[0]) else { throw CommandError("usage: inputs BASE64-SNAPSHOT") }
+      try InputSettings.apply(snapshot)
     case "windows": return Response(ok: true, output: try windowList(args))
     case "place": try place(args)
     case "activate": try activate(args)
