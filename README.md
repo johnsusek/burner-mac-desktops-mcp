@@ -1,4 +1,11 @@
-# stagehand
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" width="128" height="128" alt="">
+  </picture>
+<h1 align="center">stagehand</h1> 
+</p>
+
 
 stagehand drives the GUI sessions of other macOS accounts from your own. Each "stage" account has its own GUI session next to yours, started by `stagehand login` with no fast user switching, and the `stagehand` command takes screenshots, sends pointer and key events, places windows and runs shell commands on that account's screen. Your own screen, pointer and focused app are never touched, so UI checks and screenshot runs can happen while you keep working. `stagehand create` makes a new stage account in one step, so each job can have a clean one.
 
