@@ -3,16 +3,13 @@
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
     <img src="assets/logo-light.svg" width="128" height="128" alt="">
   </picture>
-<h1 align="center">stagehand</h1> 
+<h1 align="center">stagehand</h1>
 </p>
+<p align="center"><b>Create macOS user accounts and control their real logged-in desktop sessions</b></p>
 
+Drive other macOS user accounts on your system: take screenshots, stream frames, click, type, open apps and run shell commands in their GUI sessions.
 
-Drive a second macOS user account (a "stage account") from your own account: take screenshots, stream frames, click, type, open apps and run shell commands in its GUI session, all without touching the screen you are working on.
-
-- The stage session runs in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
-- Input is posted into the stage session only. The pointer is never warped, so your cursor stays where it is.
-- Captures come from a Screen Sharing viewer, so the stage account needs no Screen Recording permission.
-- Stage accounts keep Do Not Disturb on, their screen saver off, and get a copy of your keyboard, mouse and trackpad settings.
+Stage sessions run in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
 
 ```sh
 stagehand create bench            # make an account, set it up, log it in
@@ -30,8 +27,6 @@ stagehand shot --1x               # prints the PNG's path
 - [Stage accounts](#stage-accounts)
 - [Command reference](#command-reference)
 - [Coordinates and captures](#coordinates-and-captures)
-
-Internals, the Swift library, the security model, file paths and troubleshooting are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Requirements
 
@@ -175,3 +170,8 @@ pixel px,py is point 0 + px/2, 0 + py/2
 | --- | --- | --- | --- |
 | `shot` | PNG | Display scale, or 1x with `--1x` | Main display or region |
 | `stream` | JPEG, quality 0.6 | 1x | Main display |
+
+
+
+---
+Internals, the Swift library, the security model, file paths and troubleshooting are in [ARCHITECTURE.md](ARCHITECTURE.md).
