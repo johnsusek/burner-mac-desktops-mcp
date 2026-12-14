@@ -81,10 +81,13 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | `place` | `app`, `x`, `y`, `width`, `height`, `index` |
 | `install` | `path` |
 | `run` | `command` |
+| `batch` | `actions`: a list of `{tool, input}`, where `tool` may also be `wait` with `seconds` up to 10 |
 
 Every tool except `users` and the four account tools also takes `user`. Captures scale to `min(1, 1920 / long edge)` pixels per point, because Claude reads screens best at about 1080p and accepts at most 2576 pixels on the long edge.
 
 The server keeps the last image each account's `shot` or `stream` returned (`Sources/burner/MCP/Images.swift`): its origin in points, its scale and its size. Pointer tools and `shot` regions take pixels in that image and the server converts them to points, because models misplace clicks when they do the conversion themselves. A pixel outside the image is refused. `pointer` converts the point it reads back into the same pixels.
+
+`batch` runs each step through the same tool definitions, filling in the batch's `user` where a step has none. A failed step ends the batch with a tool error that carries the output of the steps before it.
 
 ## Wire protocol
 

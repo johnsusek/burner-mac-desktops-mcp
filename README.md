@@ -68,6 +68,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp
 - Each tool takes an optional `user`; you can leave it out when you have only one stage account.
 - `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels. Set `native` on `shot` to capture at the display's own scale, or `display` to capture a display other than the main one.
 - Pointer tools (`click`, `move`, `drag`, `scroll`...) take pixel positions in the last image `shot` or `stream` returned, so a client never converts to points. A `shot` region, in the same pixels, zooms in on part of the last image. `windows`, `place` and `display` stay in points.
+- `batch` runs a list of tools in order, with `wait` steps between them, and stops at the first that fails.
 - `create`, `setup` and `delete` only return the `burner` command for you to run in a terminal, since it asks for your password.
 - A failed command returns a tool error with the message the CLI would print.
 

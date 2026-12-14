@@ -6,6 +6,7 @@ import MCP
 let instructions = """
   Drives stage accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen.
   Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `place` and `display` use global points, for arranging windows.
+  `batch` runs several tools in order in one call.
   If a tool finds no agent, call `login`.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead.
   `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password.
@@ -128,6 +129,7 @@ let tools: [ToolDefinition] = [
   agent("run", "Runs a zsh command in the stage account's GUI session for up to 60 seconds and returns its output.", ["command": ["type": "string"]], required: ["command"]) { input, _ in
     [try text(input, "command")]
   },
+  batchTool,
 ]
 
 private func endpoints(_ input: ToolInput, _ user: String) throws -> [String] {

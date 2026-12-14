@@ -8,11 +8,9 @@ func serveMCP() async throws {
 
   await server.withMethodHandler(CallTool.self) { params in
     do {
-      guard let definition = tools.first(where: { $0.tool.name == params.name }) else {
-        throw BurnerError.refused("unknown tool '\(params.name)'")
-      }
-
-      return .init(content: try await definition.run(params.arguments ?? [:]))
+      return .init(content: try await definition(named: params.name).run(params.arguments ?? [:]))
+    } catch let failure as BatchFailure {
+      return .init(content: failure.content, isError: true)
     } catch {
       return .init(content: [reply("\(error)")], isError: true)
     }
