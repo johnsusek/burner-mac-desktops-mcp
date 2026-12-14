@@ -87,6 +87,12 @@ create() {
 
   sudo -u "$NAME" plutil -replace selectedFDEEscrowType -string DeclinedFDE "$prefs"
   sudo -u "$NAME" touch "$home/.skipbuddy"
+
+  # No widgets on the desktop. The Dock can't be emptied here, because it fills itself in on its first launch.
+  prefs="$home/Library/Preferences/com.apple.WindowManager.plist"
+  sudo -u "$NAME" plutil -create binary1 "$prefs"
+  sudo -u "$NAME" plutil -replace StandardHideWidgets -bool YES "$prefs"
+  sudo -u "$NAME" plutil -replace StageManagerHideWidgets -bool YES "$prefs"
   echo "created $NAME"
 }
 

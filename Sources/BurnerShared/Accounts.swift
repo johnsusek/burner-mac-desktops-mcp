@@ -31,7 +31,9 @@ extension Burner {
     recordSync(user, inputs)
     let loggedIn = try await login(user: user)
     try await toggleDoNotDisturb(user: user)
-    return "\(loggedIn), turned on Do Not Disturb"
+    let desktop = try await send("desktop", [], user: user)
+    guard desktop.ok else { throw BurnerError.refused(desktop.output) }
+    return "\(loggedIn), turned on Do Not Disturb, \(desktop.output)"
   }
 
   // The published agent, opened through LaunchServices so the check reads its own grant rather than this process's.
