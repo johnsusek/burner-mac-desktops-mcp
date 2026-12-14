@@ -1,10 +1,11 @@
 #!/bin/bash
-# Installs the burner client and publishes agent builds to /Users/Shared/burner.
+# Installs the burner client and account.sh, and publishes agent builds to /Users/Shared/burner.
 # Signs with BURNER_IDENTITY or the keychain's first Developer ID Application identity.
 # Usage: ./build.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 SHARED=/Users/Shared/burner
+ACCOUNT_SCRIPT=/usr/local/libexec/burner/account.sh
 CLIENT="$HOME/.local/bin/burner"
 IDENTITY="${BURNER_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ && !found { print $2; found = 1 }')}"
 [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity in the keychain; set BURNER_IDENTITY"; exit 1; }
@@ -22,12 +23,15 @@ codesign --force --options runtime --sign "$IDENTITY" "$staged_client"
 mv -f "$staged_client" "$CLIENT"
 echo "installed $CLIENT"
 
-# account.sh is independent of the agent binary.
 mkdir -p "$SHARED/drop"
 chmod 755 "$SHARED" "$SHARED/drop"
-if ! cmp -s "$DIR/account.sh" "$SHARED/account.sh"; then
-  install -m 755 "$DIR/account.sh" "$SHARED/account.sh"
-  echo "published $SHARED/account.sh"
+
+# sudo runs account.sh as root, so it lives where only root can change it. It is independent of the agent binary.
+if ! cmp -s "$DIR/account.sh" "$ACCOUNT_SCRIPT"; then
+  echo "installing $ACCOUNT_SCRIPT as root"
+  sudo install -d -o root -g wheel -m 755 "$(dirname "$ACCOUNT_SCRIPT")"
+  sudo install -o root -g wheel -m 755 "$DIR/account.sh" "$ACCOUNT_SCRIPT"
+  echo "installed $ACCOUNT_SCRIPT"
 fi
 
 # SwiftPM's output stays untouched by codesign so a client build cannot change this fingerprint.

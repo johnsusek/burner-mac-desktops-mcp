@@ -51,7 +51,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 ./build.sh
 ```
 
-`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, publishes the agent to `/Users/Shared/burner`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
+`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, installs `account.sh` to `/usr/local/libexec/burner` (asking for your `sudo` password when the script changed), publishes the agent to `/Users/Shared/burner`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
 
 | Environment variable | Effect |
 | --- | --- |

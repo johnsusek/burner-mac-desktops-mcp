@@ -2,7 +2,7 @@
 # The root half of `burner create`, `setup` and `delete`, which run it through sudo in the caller's terminal.
 # The installed agent answers only the account that ran sudo, and a new account's password comes from that
 # account's keychain (service burner-vnc), so it never appears in a command line.
-# Usage: sudo /Users/Shared/burner/account.sh create|setup|delete USER < input-settings.plist
+# Usage: sudo /usr/local/libexec/burner/account.sh create|setup|delete USER < input-settings.plist
 set -euo pipefail
 SHARED=/Users/Shared/burner
 LABEL=net.johnsolo.burner.agent

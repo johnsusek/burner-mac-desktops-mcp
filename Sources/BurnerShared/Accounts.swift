@@ -82,14 +82,27 @@ extension Burner {
     return "deleted \(user)"
   }
 
+  static let accountScript = "/usr/local/libexec/burner/account.sh"
+
   // Runs account.sh through sudo, which asks for this account's password in the terminal the command runs in. Input
   // settings go to account.sh on stdin.
   static func runAccountScript(_ action: String, _ user: String, inputs: Data? = nil) async throws {
     guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(user)") }
+    // sudo runs whatever is at this path as root, so the script and every folder above it must be root's alone.
+    var path = accountScript
+
+    while true {
+      var info = stat()
+      guard lstat(path, &info) == 0 else { throw BurnerError.refused("\(path) is missing; run ./build.sh to install account.sh") }
+      guard info.st_uid == 0, info.st_mode & 0o022 == 0 else { throw BurnerError.refused("\(path) must belong to root and be writable only by root; run ./build.sh to reinstall account.sh") }
+      if path == "/" { break }
+      path = (path as NSString).deletingLastPathComponent
+    }
+
     let input = FileManager.default.temporaryDirectory.appendingPathComponent("burner-\(UUID().uuidString).plist")
     try (inputs ?? Data()).write(to: input)
     defer { try? FileManager.default.removeItem(at: input) }
-    let status = try await offThread { try runInTerminal("/usr/bin/sudo", ["\(sharedRoot)/account.sh", action, user], stdin: input.path) }
+    let status = try await offThread { try runInTerminal("/usr/bin/sudo", [accountScript, action, user], stdin: input.path) }
     guard status == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(status))") }
   }
 

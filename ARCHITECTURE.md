@@ -26,7 +26,7 @@ The Swift package exposes one product, the `BurnerShared` library. The `burner` 
 
 ## Build
 
-`build.sh` runs `swift build -c release`, signs the client and installs it at `~/.local/bin/burner`. It uses `$BURNER_IDENTITY` or the first Developer ID Application identity in the keychain. It also copies `account.sh` to `/Users/Shared/burner` when the script changes.
+`build.sh` runs `swift build -c release`, signs the client and installs it at `~/.local/bin/burner`. It uses `$BURNER_IDENTITY` or the first Developer ID Application identity in the keychain. When `account.sh` changes, it installs the script to `/usr/local/libexec/burner` through `sudo`, owned by root with mode 755.
 
 The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.icon` and signing identity with the last deployment. If any changed, it signs and publishes `BurnerAgent.app`. It updates each responsive agent and checks for an answer after the restart. For accounts with an unavailable agent, the script prints the manual update command.
 
@@ -212,6 +212,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 ### Accounts
 
 - Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
+- `sudo` runs `/usr/local/libexec/burner/account.sh`, which only root can change. Before running it, the client checks that the script and every folder above it belong to root and that neither group nor others can write them, and refuses otherwise.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
 - `account.sh setup` does everything inside the stage account's home as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
 - A `create` that fails after the account exists deletes the account again.
@@ -231,8 +232,8 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | Path | Account | Contents |
 | --- | --- | --- |
 | `~/.local/bin/burner` | You | Client |
+| `/usr/local/libexec/burner/account.sh` | Root | Root script |
 | `/Users/Shared/burner/BurnerAgent.app` | You (published) | Agent copied into stage accounts |
-| `/Users/Shared/burner/account.sh` | You (published) | Root script |
 | `/Users/Shared/burner/drop/` | You | Apps in transit for `install` |
 | `/Users/Shared/burner/USER/agent.sock` | Stage | Agent socket |
 | `~/Applications/BurnerAgent.app` | Stage | Installed agent |
