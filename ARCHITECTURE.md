@@ -40,7 +40,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 - Generates a random 24-character password and stores it in your login keychain (service `burner-vnc`, account `USER`)
 - Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
 - Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burnerstage` groups, creating `burnerstage` if needed
-- Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` so the first login skips Setup Assistant
+- Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` as the new account, so the first login skips Setup Assistant
 - Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on
 - Removes the keychain item again if `account.sh` fails
 
@@ -216,7 +216,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
 - `sudo` runs `/usr/local/libexec/burner/account.sh`, which only root can change. Before running it, the client checks that the script and every folder above it belong to root and that neither group nor others can write them, and refuses otherwise.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
-- `account.sh setup` does everything inside the stage account's home as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
+- `account.sh` writes inside a stage account's home only as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
 - A `create` that fails after the account exists deletes the account again.
 - `--user` and the MCP `user` argument must name an existing stage account.
 - `setup` and `delete` refuse accounts outside the `burnerstage` group, which only `create` adds to. `delete` also refuses if the session is still running 15 seconds after logout.

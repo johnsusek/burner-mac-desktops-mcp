@@ -19,6 +19,8 @@ if [ "$ACTION" != prepare ]; then
   [[ "$NAME" =~ ^[a-z_][a-z0-9_]{0,30}$ ]] || { echo "usage: account.sh create|setup|delete USER (a short account name)"; exit 1; }
   [ -z "$ADMIN" ] || { [ "$ACTION" = create ] && [ "$ADMIN" = --admin ]; } || { echo "usage: account.sh create USER [--admin]"; exit 1; }
   [ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running burner"; exit 1; }
+  # sudo -u fails in a working directory the stage account can't read.
+  cd /
 fi
 
 # The shared folder belongs to root, so nobody can plant a link where root later makes an account's folder. Its
@@ -48,7 +50,7 @@ rollback() {
 # A new account, standard unless --admin, that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
-  local password version build prefs key
+  local password version build home prefs key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
   sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin}
   trap rollback EXIT
@@ -61,28 +63,29 @@ create() {
   # The keys a new account on macOS 27.2.1 holds once someone has clicked through Setup Assistant.
   version=$(sw_vers -productVersion)
   build=$(sw_vers -buildVersion)
-  prefs="/Users/$NAME/Library/Preferences/com.apple.SetupAssistant"
+  home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
+  prefs="$home/Library/Preferences/com.apple.SetupAssistant.plist"
+  sudo -u "$NAME" mkdir -p "$home/Library/Preferences"
+  sudo -u "$NAME" plutil -create binary1 "$prefs"
 
   for key in DidSeeAccessibility DidSeeActivationLock DidSeeAppStore DidSeeAppearanceSetup DidSeeApplePaySetup DidSeeCloudSetup DidSeeIntelligence DidSeeLockdownMode DidSeePrivacy DidSeeScreenTime DidSeeSiriSetup DidSeeSyncSetup DidSeeSyncSetup2 DidSeeTermsOfAddress DidSeeTouchIDSetup DidSeeiCloudLoginForStorageServices GPOnboardingHasShown; do
-    defaults write "$prefs" "$key" -bool true
+    sudo -u "$NAME" plutil -replace "$key" -bool YES "$prefs"
   done
 
   for key in InitialSetupProductVersion LastPreLoginTasksPerformedVersion LastSeenAgeRangeSelectionProductVersion LastSeenCloudProductVersion LastSeenDiagnosticsProductVersion LastSeenGlassTintUpsellProductVersion LastSeenSiriProductVersion LastSeenSyncProductVersion; do
-    defaults write "$prefs" "$key" "$version"
+    sudo -u "$NAME" plutil -replace "$key" -string "$version" "$prefs"
   done
 
   for key in InitialSetupBuildVersion LastPreLoginTasksPerformedBuild LastSeenBuddyBuildVersion; do
-    defaults write "$prefs" "$key" "$build"
+    sudo -u "$NAME" plutil -replace "$key" -string "$build" "$prefs"
   done
 
   for key in InitialAccountOnMac MiniBuddyLaunchReason MiniBuddyLaunchedPostMigration MiniBuddyShouldLaunchToResumeSetup PreviousBuildVersion PreviousSystemVersion; do
-    defaults write "$prefs" "$key" -int 0
+    sudo -u "$NAME" plutil -replace "$key" -integer 0 "$prefs"
   done
 
-  defaults write "$prefs" selectedFDEEscrowType DeclinedFDE
-  chown "$NAME:staff" "$prefs.plist"
-  touch "/Users/$NAME/.skipbuddy"
-  chown "$NAME:staff" "/Users/$NAME/.skipbuddy"
+  sudo -u "$NAME" plutil -replace selectedFDEEscrowType -string DeclinedFDE "$prefs"
+  sudo -u "$NAME" touch "$home/.skipbuddy"
   echo "created $NAME"
 }
 
@@ -98,7 +101,6 @@ setup() {
   [ ! -L "$SHARED/$NAME" ] || rm -f "$SHARED/$NAME"
   install -d -o "$NAME" -g staff -m 755 "$SHARED/$NAME"
   launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
-  cd /
   sudo -u "$NAME" mkdir -p "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs" "$home/Library/Preferences/ByHost"
   sudo -u "$NAME" rm -rf "$home/Applications/BurnerAgent.app"
   sudo -u "$NAME" ditto "$OWNER_FILES/BurnerAgent.app" "$home/Applications/BurnerAgent.app"
