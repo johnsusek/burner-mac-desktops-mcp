@@ -216,6 +216,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
 - `account.sh setup` does everything inside the stage account's home as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
+- A `create` that fails after the account exists deletes the account again.
 - `delete` refuses accounts without a stagehand folder, and refuses if the session is still running 15 seconds after logout.
 - Stage accounts are admin accounts in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
 - `run` executes any shell command as the stage user, and the agent holds that session's Accessibility permission.

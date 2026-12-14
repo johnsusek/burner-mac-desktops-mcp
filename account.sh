@@ -13,12 +13,22 @@ OWNER=${SUDO_UID:-}
 [[ "$NAME" =~ ^[a-z_][a-z0-9_]{0,30}$ ]] || { echo "usage: account.sh create|setup|delete USER (a short account name)"; exit 1; }
 [ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running stagehand"; exit 1; }
 
+# Removes an account that `create` made but couldn't finish, so a retry starts clean.
+rollback() {
+  set +e
+  echo "removing the half-made $NAME"
+  dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing >/dev/null 2>&1
+  sysadminctl -deleteUser "$NAME"
+  rm -rf "${SHARED:?}/$NAME"
+}
+
 # A new admin account that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
   local password version build prefs key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s stagehand-vnc -a "$NAME" -w)
   sysadminctl -addUser "$NAME" -fullName "$NAME" -admin
+  trap rollback EXIT
   printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
   createhomedir -c -u "$NAME" >/dev/null
   dseditgroup -o edit -a "$NAME" -t user com.apple.access_screensharing
@@ -133,7 +143,7 @@ delete() {
 }
 
 case $ACTION in
-  create) create; setup ;;
+  create) create; setup; trap - EXIT ;;
   setup) setup ;;
   delete) delete ;;
   *) echo "usage: account.sh create|setup|delete USER"; exit 1 ;;
