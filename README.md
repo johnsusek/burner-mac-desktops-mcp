@@ -26,6 +26,7 @@ stagehand shot --1x               # prints the PNG's path
 - [Build and install](#build-and-install)
 - [Stage accounts](#stage-accounts)
 - [Command reference](#command-reference)
+- [MCP server](#mcp-server)
 - [Coordinates and captures](#coordinates-and-captures)
 
 ## Requirements
@@ -153,6 +154,20 @@ These run in your account and work while the stage account is logged out. Each n
 - **One command at a time.** A slow `run` delays every other command.
 - **Client timeout.** The client waits up to 90 seconds for an answer.
 - **Login guard.** `login` refuses if your input settings changed since the stage account's last copy, because its login would write the old ones back to the shared devices. Run `stagehand setup USER` first.
+
+## MCP server
+
+`stagehand mcp` runs an MCP server over stdio with one tool per command. To add it to Claude Code for every project:
+
+```sh
+claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp
+```
+
+- Each tool takes an optional `user`; you can leave it out when you have only one stage account.
+- Points are separate number arguments (`x`, `y`, `fromX`...), not `X,Y` strings.
+- `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels, with the pixel-to-point mapping as text. Set `native` on `shot` to capture at the display's own scale.
+- `create`, `setup`, `delete` and `password` only return the `stagehand` command for you to run in a terminal, since it asks for your password.
+- A failed command returns a tool error with the message the CLI would print.
 
 ## Coordinates and captures
 

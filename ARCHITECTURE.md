@@ -15,7 +15,7 @@ stagehand --- JSON over a Unix socket ----> StagehandAgent (LaunchAgent, Accessi
 
 | Component | Runs as | Role |
 | --- | --- | --- |
-| `stagehand` (`Sources/stagehand`) | Your account | CLI. Handles account, session and capture commands itself and forwards the rest to the agent |
+| `stagehand` (`Sources/stagehand`) | Your account | CLI and, as `stagehand mcp`, a stdio MCP server. Handles account, session and capture commands itself and forwards the rest to the agent |
 | `StagehandAgent` (`Sources/StagehandAgent`) | Each stage account, in its GUI session | Background app (`LSUIElement`). Serves one uid on a Unix socket and runs input, app, window and shell commands |
 | `StagehandShared` (`Sources/StagehandShared`) | Linked into both programs and other Swift apps | Wire types, client, account management, Screen Sharing client, captures, input settings |
 | `account.sh` | Root, through sudo | Root half of `create`, `setup` and `delete` |
@@ -58,6 +58,32 @@ The Swift package exposes one product, the `StagehandShared` library. The `stage
 | Input settings | Copies your keyboard, mouse and trackpad preferences into the account's preference files |
 
 `stagehand delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing group, runs `sysadminctl -deleteUser`, and removes its shared folder. The client deletes the keychain item last.
+
+## MCP server
+
+`stagehand mcp` (`Sources/stagehand/MCP`) uses the official Swift SDK (`modelcontextprotocol/swift-sdk`) over stdio. Tool calls go through the same code as the CLI (`Sources/stagehand/Commands/Forward.swift`): input settings sync before each agent command, `install` stages the app in the shared folder, and a refusal from the agent (`ok: false`) is returned as a tool error.
+
+| Tools | Arguments |
+| --- | --- |
+| `users` | none |
+| `create`, `setup`, `delete`, `password` | `user` (required). Returns `stagehand <tool> <user>` for a terminal |
+| `login`, `logout`, `update`, `display`, `dismiss` | none |
+| `shot` | `x`, `y`, `width`, `height` (all or none), `native` |
+| `stream` | `count` 1 to 20, default 4 |
+| `move`, `pointer` | `x`, `y` |
+| `glide`, `drag` | `fromX`, `fromY`, `toX`, `toY` |
+| `click`, `rightclick` | `x`, `y`, `count` 1 to 3 |
+| `scroll` | `x`, `y`, `lines` -500 to 500 |
+| `key` | `code`, `modifiers` (`cmd`, `shift`, `option`, `ctrl`) |
+| `type` | `text` |
+| `open` | `target` |
+| `activate` | `app` |
+| `windows` | `app` (optional) |
+| `place` | `app`, `x`, `y`, `width`, `height`, `index` |
+| `install` | `path` |
+| `run` | `command` |
+
+Every tool except `users` and the four account tools also takes `user`. Captures scale to `min(1, 1920 / long edge)` pixels per point, because Claude reads screens best at about 1080p and accepts at most 2576 pixels on the long edge. Each mapping line states its scale.
 
 ## Wire protocol
 
@@ -111,9 +137,9 @@ import StagehandShared
 let response = try await Stagehand.send("click", ["600,400"], user: "bench")
 if !response.ok { print(response.output) }
 
-let (png, mapping) = try await Stagehand.shot(user: "bench", onePixelPerPoint: true)
+let (png, mapping) = try await Stagehand.shot(user: "bench", scale: 1)
 
-for try await jpeg in Stagehand.stream(user: "bench", fps: 4) {
+for try await jpeg in Stagehand.stream(user: "bench", scale: 1, fps: 4) {
   // use the frame; break to stop the stream
 }
 ```
@@ -130,8 +156,8 @@ for try await jpeg in Stagehand.stream(user: "bench", fps: 4) {
 | `login(user:, timeout: = 60)` | `String` | Same as `stagehand login` |
 | `logout(user:, timeout: = 60)` | `String` | Same as `stagehand logout` |
 | `displays(user:)` | `[Display]` | Stage displays in global points |
-| `shot(user:, region: = nil, onePixelPerPoint: = false)` | `(png: Data, mapping: String)` | |
-| `stream(user:, fps: = 4)` | `AsyncThrowingStream<Data, Error>` | JPEG frames until you stop iterating |
+| `shot(user:, region: = nil, scale: = nil)` | `(png: Data, mapping: String)` | `scale` is pixels per point; `nil` keeps the display's own scale |
+| `stream(user:, scale: = 1, fps: = 4)` | `AsyncThrowingStream<Data, Error>` | JPEG frames until you stop iterating |
 | `dismissBanners(user:, limit: = 30)` | `Int` | Number of banners swiped away |
 | `syncInputs(user:)` | `Void` | Sends your input settings if they changed |
 
@@ -187,7 +213,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 ### Accounts
 
-- Root steps run through `sudo` in the terminal that ran the command, so a person types the password.
+- Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
 - `delete` refuses accounts without a stagehand folder, and refuses if the session is still running 15 seconds after logout.
 - Stage accounts are admin accounts in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.

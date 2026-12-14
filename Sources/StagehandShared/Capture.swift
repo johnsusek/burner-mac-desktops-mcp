@@ -26,9 +26,9 @@ extension Stagehand {
     return try viewer.capture(x: pixels(area.minX - layout.origin.x), y: pixels(area.minY - layout.origin.y), width: pixels(area.width), height: pixels(area.height))
   }
 
-  // Captures the main display, or a region in points that fits on one display, at the display's scale or at one
-  // pixel per point. Also returns how the PNG's pixels map back to the points that pointer commands take.
-  public static func shot(user: String, region: CGRect? = nil, onePixelPerPoint: Bool = false) async throws -> (png: Data, mapping: String) {
+  // Captures the main display, or a region in points that fits on one display, at `scale` pixels per point, or at the
+  // display's own scale when it is nil. Also returns how the PNG's pixels map back to the points that pointer commands take.
+  public static func shot(user: String, region: CGRect? = nil, scale: Double? = nil) async throws -> (png: Data, mapping: String) {
     let all = try await displays(user: user)
     guard let main = all.first(where: \.main) ?? all.first else { throw StagehandError.refused("the stage session has no display") }
     if let region, !all.contains(where: { $0.frame.contains(region) }) { throw StagehandError.refused("region \(region) does not fit on one display") }
@@ -39,15 +39,18 @@ extension Stagehand {
       let viewer = try ScreenSharing.attach(user: user, password: password)
       let layout = try framebufferLayout(viewer, all)
       var image = try captureArea(viewer, area, layout).image
-      let scale = onePixelPerPoint ? 1 : layout.scale
-      if onePixelPerPoint { image = resized(image, width: Int(area.width.rounded()), height: Int(area.height.rounded())) }
-      return (try encode(image, as: "public.png"), String(format: "pixel px,py is point %g + px/%g, %g + py/%g", area.minX, scale, area.minY, scale))
+      if let scale { image = resized(image, width: Int((area.width * scale).rounded()), height: Int((area.height * scale).rounded())) }
+      return (try encode(image, as: "public.png"), mapping(area.origin, scale ?? layout.scale))
     }
   }
 
-  // JPEG frames of the main display at one pixel per point, about `fps` a second, until the caller stops iterating.
+  public static func mapping(_ origin: CGPoint, _ scale: Double) -> String {
+    String(format: "pixel px,py is point %g + px/%g, %g + py/%g", origin.x, scale, origin.y, scale)
+  }
+
+  // JPEG frames of the main display at `scale` pixels per point, about `fps` a second, until the caller stops iterating.
   // Frames keep coming while the screen is unchanged; only changed areas are fetched after the first.
-  public static func stream(user: String, fps: Int = 4) -> AsyncThrowingStream<Data, Error> {
+  public static func stream(user: String, scale: Double = 1, fps: Int = 4) -> AsyncThrowingStream<Data, Error> {
     AsyncThrowingStream { continuation in
       let stopped = OSAllocatedUnfairLock(initialState: false)
       continuation.onTermination = { _ in stopped.withLock { $0 = true } }
@@ -77,7 +80,7 @@ extension Stagehand {
                 waiting = false
               }
 
-              let frame = resized(canvas.image, width: Int(main.frame.width), height: Int(main.frame.height))
+              let frame = resized(canvas.image, width: Int((main.frame.width * scale).rounded()), height: Int((main.frame.height * scale).rounded()))
               continuation.yield(try encode(frame, as: "public.jpeg", quality: 0.6))
               let rest = interval - Date().timeIntervalSince(started)
               if rest > 0 { usleep(UInt32(rest * 1_000_000)) }

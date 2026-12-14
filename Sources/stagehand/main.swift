@@ -31,29 +31,12 @@ let usage = """
     update                         replace the running agent with the one published by build.sh
     login                          log the stage account in over Screen Sharing and wait for its agent
     logout                         quit every stage app and log the stage account out
+    mcp                            serve these commands as MCP tools over stdio
   """
 
 func fail(_ message: String, status: Int32 = 1) -> Never {
   FileHandle.standardError.write(Data("stagehand: \(message)\n".utf8))
   exit(status)
-}
-
-// Apps go to the stage account through the shared folder, which it can read but not this account's home.
-func publish(app path: String) -> String {
-  let source = URL(fileURLWithPath: path).standardizedFileURL
-  guard FileManager.default.fileExists(atPath: source.appendingPathComponent("Contents/Info.plist").path) else { fail("not an app bundle: \(path)") }
-  let drop = URL(fileURLWithPath: sharedRoot + "/drop")
-  let destination = drop.appendingPathComponent(source.lastPathComponent)
-
-  do {
-    try FileManager.default.createDirectory(at: drop, withIntermediateDirectories: true)
-    try? FileManager.default.removeItem(at: destination)
-    try FileManager.default.copyItem(at: source, to: destination)
-  } catch {
-    fail("could not copy \(path) to \(drop.path): \(error.localizedDescription)")
-  }
-
-  return destination.path
 }
 
 signal(SIGPIPE, SIG_IGN)
@@ -72,6 +55,18 @@ let namedUser = args.first == "--user" ? option("--user") : nil
 guard let command = args.first, !["-h", "--help", "help"].contains(command) else { fail(usage, status: 2) }
 args.removeFirst()
 
+if command == "mcp" {
+  guard namedUser == nil, args.isEmpty else { fail("usage: mcp") }
+
+  do {
+    try await serveMCP()
+  } catch {
+    fail("\(error)")
+  }
+
+  exit(0)
+}
+
 // Account commands name their account; they run as this account and work while the stage account is logged out.
 if ["users", "create", "setup", "delete", "password"].contains(command) {
   guard command == "users" ? args.isEmpty : args.count == 1 else { fail(command == "users" ? "usage: users" : "usage: \(command) USER") }
@@ -79,10 +74,8 @@ if ["users", "create", "setup", "delete", "password"].contains(command) {
   do {
     switch command {
     case "users":
-      for user in Stagehand.users() {
-        let loggedIn = (try? await Stagehand.send("display", user: user, timeout: 5))?.ok == true
-        print("\(user)\(loggedIn ? " logged in" : "")")
-      }
+      let report = await usersReport()
+      if !report.isEmpty { print(report) }
     case "create": print(try await Stagehand.create(user: args[0]))
     case "setup": print(try await Stagehand.setup(user: args[0]))
     case "delete": print(try await Stagehand.delete(user: args[0]))
@@ -97,12 +90,10 @@ if ["users", "create", "setup", "delete", "password"].contains(command) {
 
 let user: String
 
-if let named = namedUser {
-  user = named
-} else {
-  let users = Stagehand.users()
-  guard users.count == 1 else { fail(users.isEmpty ? "no stage account; make one with `stagehand create USER`" : "pick a stage account with --user: \(users.joined(separator: ", "))") }
-  user = users[0]
+do {
+  user = try stageUser(namedUser)
+} catch {
+  fail("\(error)")
 }
 
 // Session commands talk to Screen Sharing from this account, so they work while the stage account is logged out.
@@ -125,7 +116,7 @@ if command == "shot" {
   let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
 
   do {
-    let (png, mapping) = try await Stagehand.shot(user: user, region: try args.first.map(rect), onePixelPerPoint: onePixelPerPoint)
+    let (png, mapping) = try await Stagehand.shot(user: user, region: try args.first.map(rect), scale: onePixelPerPoint ? 1 : nil)
     try png.write(to: destination)
     print(destination.path)
     FileHandle.standardError.write(Data("\(mapping)\n".utf8))
@@ -174,24 +165,11 @@ if command == "stream" {
 
 if command == "run" { args = [args.joined(separator: " ")] }
 
-if command == "install" {
-  guard args.count == 1 else { fail("usage: install APP") }
-  args = [publish(app: args[0])]
-}
-
-let response: Response
+if command == "install", args.count != 1 { fail("usage: install APP") }
 
 do {
-  // A device that reconnects makes every session write its input settings again, so the stage copy stays current.
-  // An agent too old to take them gets them on the first command after its update.
-  if command != "update" { try await Stagehand.syncInputs(user: user) }
-  response = try await Stagehand.send(command, args, user: user)
+  let output = try await forward(command, args, user: user)
+  if !output.isEmpty { print(output) }
 } catch {
   fail("\(error)")
 }
-
-// Every local account can read the shared folder, so the app's copy goes once the agent has its own.
-if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) }
-
-guard response.ok else { fail(response.output) }
-if !response.output.isEmpty { print(response.output, terminator: response.output.hasSuffix("\n") ? "" : "\n") }
