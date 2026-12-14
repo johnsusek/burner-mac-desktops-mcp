@@ -5,9 +5,10 @@ import StagehandShared
 
 // A named account, or the only stage account there is.
 func stageUser(_ named: String?) throws -> String {
-  if let named { return named }
   let users = Stagehand.users()
-  guard users.count == 1 else { throw StagehandError.refused(users.isEmpty ? "no stage account; make one with `stagehand create USER`" : "name one of the stage accounts: \(users.joined(separator: ", "))") }
+  guard !users.isEmpty else { throw StagehandError.refused("no stage account; make one with `stagehand create USER`") }
+  if let named, users.contains(named) { return named }
+  guard named == nil, users.count == 1 else { throw StagehandError.refused("\(named.map { "\($0) is not a stage account; " } ?? "")name one of the stage accounts: \(users.joined(separator: ", "))") }
   return users[0]
 }
 
