@@ -1,10 +1,11 @@
 import enum BurnerCore.CommandLimits
 import BurnerShared
+import CoreGraphics
 import MCP
 
 let instructions = """
   Drives stage accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen.
-  Coordinates are global points with a top-left origin. Read them off a `shot`, which reports how its pixels map to points.
+  Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `place` and `display` use global points, for arranging windows.
   If a tool finds no agent, call `login`.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead.
   `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password.
@@ -43,23 +44,23 @@ private func account(_ name: String, _ description: String, _ properties: ToolIn
   }
 }
 
-private func agent(_ name: String, _ description: String, _ properties: ToolInput = [:], required: [String] = [], annotations: Tool.Annotations = .init(), decode: @escaping (ToolInput) throws -> [String] = { _ in [] }) -> ToolDefinition {
+private func agent(_ name: String, _ description: String, _ properties: ToolInput = [:], required: [String] = [], annotations: Tool.Annotations = .init(), decode: @escaping (ToolInput, String) throws -> [String] = { _, _ in [] }) -> ToolDefinition {
   stageTool(name, description, properties, required: required, annotations: annotations) { input, user in
-    let output = try await forward(name, decode(input), user: user)
+    let output = try await forward(name, decode(input, user), user: user)
     return [reply(output.isEmpty ? "done" : output)]
   }
 }
 
-private let point = ["x": number, "y": number]
+private let pixel = ["x": number, "y": number]
 private let path = ["fromX": number, "fromY": number, "toX": number, "toY": number]
 let frame = ["x": number, "y": number, "width": number, "height": number]
 let readOnly = Tool.Annotations(readOnlyHint: true)
 
 private func clickTool(_ name: String, _ description: String) -> ToolDefinition {
   let count: Value = ["type": "integer", "minimum": .int(CommandLimits.clickCount.lowerBound), "maximum": .int(CommandLimits.clickCount.upperBound), "default": .int(CommandLimits.defaultClickCount)]
-  return agent(name, description, point.merging(["count": count]) { $1 }, required: ["x", "y"]) { input in
+  return agent(name, description, pixel.merging(["count": count]) { $1 }, required: ["x", "y"]) { input, user in
     let count = try whole(input, "count", default: CommandLimits.defaultClickCount)
-    return [try coordinates(input), String(count)]
+    return [try point(input, user), String(count)]
   }
 }
 
@@ -84,57 +85,53 @@ let tools: [ToolDefinition] = [
   stageTool("dismiss", "Swipes notification banners off the top right of the main display.") { _, user in
     [reply("dismissed \(try await Burner.dismissBanners(user: user)) banners")]
   },
-  agent("move", "Moves the pointer to a point.", point, required: ["x", "y"]) { input in
-    [try coordinates(input)]
+  agent("move", "Moves the pointer to a pixel.", pixel, required: ["x", "y"]) { input, user in
+    [try point(input, user)]
   },
-  agent("glide", "Moves the pointer between two points along an eased path, so hover menus open on the way.", path, required: ["fromX", "fromY", "toX", "toY"], decode: endpoints),
-  agent("drag", "Drags from one point to another with the left button held, along an eased path.", path, required: ["fromX", "fromY", "toX", "toY"], decode: endpoints),
-  clickTool("click", "Left-clicks at a point, with count 2 or 3 for double and triple clicks."),
-  clickTool("rightclick", "Right-clicks at a point, with count 2 or 3 for double and triple clicks."),
-  agent("scroll", "Scrolls by lines at a point, where negative lines scroll content down.", point.merging(["lines": ["type": "integer", "minimum": .int(CommandLimits.scrollLines.lowerBound), "maximum": .int(CommandLimits.scrollLines.upperBound)]]) { $1 }, required: ["x", "y", "lines"]) { input in
-    [try coordinates(input), String(try whole(input, "lines"))]
+  agent("glide", "Moves the pointer between two pixels along an eased path, so hover menus open on the way.", path, required: ["fromX", "fromY", "toX", "toY"], decode: endpoints),
+  agent("drag", "Drags from one pixel to another with the left button held, along an eased path.", path, required: ["fromX", "fromY", "toX", "toY"], decode: endpoints),
+  clickTool("click", "Left-clicks at a pixel, with count 2 or 3 for double and triple clicks."),
+  clickTool("rightclick", "Right-clicks at a pixel, with count 2 or 3 for double and triple clicks."),
+  agent("scroll", "Scrolls by lines at a pixel, where negative lines scroll content down.", pixel.merging(["lines": ["type": "integer", "minimum": .int(CommandLimits.scrollLines.lowerBound), "maximum": .int(CommandLimits.scrollLines.upperBound)]]) { $1 }, required: ["x", "y", "lines"]) { input, user in
+    [try point(input, user), String(try whole(input, "lines"))]
   },
-  agent("pointer", "Moves the pointer and reports where the stage session reads it back.", point, required: ["x", "y"]) { input in
-    [try coordinates(input)]
+  stageTool("pointer", "Moves the pointer to a pixel and reports the pixel where the stage session reads it back.", pixel, required: ["x", "y"]) { input, user in
+    let image = try lastImage(user)
+    let output = try await forward("pointer", [try point(input, user)], user: user)
+    guard let match = output.firstMatch(of: #/read (-?\d+),(-?\d+)/#), let x = Double(match.1), let y = Double(match.2) else { throw BurnerError.refused("unexpected pointer answer: \(output)") }
+    let pixel = image.pixel(CGPoint(x: x, y: y))
+    return [reply("read \(pixel.x),\(pixel.y)")]
   },
-  agent("key", "Presses a virtual key code, such as 36 for Return, with modifier keys held.", ["code": ["type": "integer", "minimum": 0, "maximum": 127], "modifiers": ["type": "array", "items": ["type": "string", "enum": ["cmd", "shift", "option", "ctrl"]]]], required: ["code"]) { input in
+  agent("key", "Presses a virtual key code, such as 36 for Return, with modifier keys held.", ["code": ["type": "integer", "minimum": 0, "maximum": 127], "modifiers": ["type": "array", "items": ["type": "string", "enum": ["cmd", "shift", "option", "ctrl"]]]], required: ["code"]) { input, _ in
     [String(try whole(input, "code"))] + (input["modifiers"]?.arrayValue ?? []).compactMap(\.stringValue)
   },
-  agent("type", "Types text, sending newlines as Return and tabs as Tab.", ["text": ["type": "string"]], required: ["text"]) { input in
+  agent("type", "Types text, sending newlines as Return and tabs as Tab.", ["text": ["type": "string"]], required: ["text"]) { input, _ in
     [try text(input, "text")]
   },
-  agent("open", "Opens a URL, a file path, a bundle id or an app name, tried in that order.", ["target": ["type": "string"]], required: ["target"]) { input in
+  agent("open", "Opens a URL, a file path, a bundle id or an app name, tried in that order.", ["target": ["type": "string"]], required: ["target"]) { input, _ in
     [try text(input, "target")]
   },
-  agent("activate", "Brings a running app, named by its name or bundle id, to the front.", ["app": ["type": "string"]], required: ["app"]) { input in
+  agent("activate", "Brings a running app, named by its name or bundle id, to the front.", ["app": ["type": "string"]], required: ["app"]) { input, _ in
     [try text(input, "app")]
   },
-  agent("windows", "Lists the windows of every regular app, or of one app, with their frames in points.", ["app": ["type": "string"]], annotations: readOnly) { input in
+  agent("windows", "Lists the windows of every regular app, or of one app, with their frames in points.", ["app": ["type": "string"]], annotations: readOnly) { input, _ in
     input["app"]?.stringValue.map { [$0] } ?? []
   },
-  agent("place", "Moves and resizes an app's window to a frame in points.", frame.merging(["app": ["type": "string"], "index": ["type": "integer", "minimum": .int(CommandLimits.firstWindowIndex), "default": .int(CommandLimits.firstWindowIndex)]]) { $1 }, required: ["app", "x", "y", "width", "height"]) { input in
+  agent("place", "Moves and resizes an app's window to a frame in points.", frame.merging(["app": ["type": "string"], "index": ["type": "integer", "minimum": .int(CommandLimits.firstWindowIndex), "default": .int(CommandLimits.firstWindowIndex)]]) { $1 }, required: ["app", "x", "y", "width", "height"]) { input, _ in
     let index = try whole(input, "index", default: CommandLimits.firstWindowIndex)
-    return [try text(input, "app"), try frameArgument(input), String(index)]
+    return [try text(input, "app"), "\(try amount(input, "x")),\(try amount(input, "y")),\(try amount(input, "width")),\(try amount(input, "height"))", String(index)]
   },
   agent("close", "Closes every app's windows, menu-bar apps' too, leaving the apps running."),
-  agent("install", "Copies a local .app into the stage account's ~/Applications, quitting running copies first, and launches it.", ["path": ["type": "string"]], required: ["path"]) { input in
+  agent("install", "Copies a local .app into the stage account's ~/Applications, quitting running copies first, and launches it.", ["path": ["type": "string"]], required: ["path"]) { input, _ in
     [try text(input, "path")]
   },
-  agent("run", "Runs a zsh command in the stage account's GUI session for up to 60 seconds and returns its output.", ["command": ["type": "string"]], required: ["command"]) { input in
+  agent("run", "Runs a zsh command in the stage account's GUI session for up to 60 seconds and returns its output.", ["command": ["type": "string"]], required: ["command"]) { input, _ in
     [try text(input, "command")]
   },
 ]
 
-private func endpoints(_ input: ToolInput) throws -> [String] {
-  [try coordinates(input, "fromX", "fromY"), try coordinates(input, "toX", "toY")]
-}
-
-private func coordinates(_ input: ToolInput, _ horizontal: String = "x", _ vertical: String = "y") throws -> String {
-  "\(try amount(input, horizontal)),\(try amount(input, vertical))"
-}
-
-func frameArgument(_ input: ToolInput) throws -> String {
-  "\(try coordinates(input)),\(try amount(input, "width")),\(try amount(input, "height"))"
+private func endpoints(_ input: ToolInput, _ user: String) throws -> [String] {
+  [try point(input, user, "fromX", "fromY"), try point(input, user, "toX", "toY")]
 }
 
 func text(_ input: ToolInput, _ key: String) throws -> String {

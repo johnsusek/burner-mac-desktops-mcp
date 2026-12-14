@@ -66,8 +66,8 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp
 ```
 
 - Each tool takes an optional `user`; you can leave it out when you have only one stage account.
-- Points are separate number arguments (`x`, `y`, `fromX`...), not `X,Y` strings.
-- `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels, with the pixel-to-point mapping as text. Set `native` on `shot` to capture at the display's own scale.
+- `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels. Set `native` on `shot` to capture at the display's own scale, or `display` to capture a display other than the main one.
+- Pointer tools (`click`, `move`, `drag`, `scroll`...) take pixel positions in the last image `shot` or `stream` returned, so a client never converts to points. A `shot` region, in the same pixels, zooms in on part of the last image. `windows`, `place` and `display` stay in points.
 - `create`, `setup` and `delete` only return the `burner` command for you to run in a terminal, since it asks for your password.
 - A failed command returns a tool error with the message the CLI would print.
 
@@ -170,7 +170,7 @@ These run in your account and work while the stage account is logged out. Each n
 
 ## Coordinates and captures
 
-- All coordinates are global points, not screenshot pixels.
+- CLI coordinates are global points, not screenshot pixels. The MCP pointer tools take pixels instead (see [MCP server](#mcp-server)).
 - Every `X,Y` must lie on a display. An off-screen point is an error instead of a click pinned to the screen's edge.
 - Each number must be finite, and `w` and `h` must be positive.
 - A `shot` region must fit inside one display.

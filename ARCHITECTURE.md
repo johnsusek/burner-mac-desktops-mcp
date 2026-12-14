@@ -67,8 +67,8 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | `users` | none |
 | `create`, `setup`, `delete` | `user` (required), and `admin` for `create`. Returns `burner <tool> <user>` for a terminal |
 | `login`, `logout`, `update`, `display`, `dismiss`, `close` | none |
-| `shot` | `x`, `y`, `width`, `height` (all or none), `native` |
-| `stream` | `count` 1 to 20, default 4 |
+| `shot` | `x`, `y`, `width`, `height` (all or none, in pixels of the last image), `display`, `native` |
+| `stream` | `display`, `count` 1 to 20, default 4 |
 | `move`, `pointer` | `x`, `y` |
 | `glide`, `drag` | `fromX`, `fromY`, `toX`, `toY` |
 | `click`, `rightclick` | `x`, `y`, `count` 1 to 3 |
@@ -82,7 +82,9 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | `install` | `path` |
 | `run` | `command` |
 
-Every tool except `users` and the four account tools also takes `user`. Captures scale to `min(1, 1920 / long edge)` pixels per point, because Claude reads screens best at about 1080p and accepts at most 2576 pixels on the long edge. Each mapping line states its scale.
+Every tool except `users` and the four account tools also takes `user`. Captures scale to `min(1, 1920 / long edge)` pixels per point, because Claude reads screens best at about 1080p and accepts at most 2576 pixels on the long edge.
+
+The server keeps the last image each account's `shot` or `stream` returned (`Sources/burner/MCP/Images.swift`): its origin in points, its scale and its size. Pointer tools and `shot` regions take pixels in that image and the server converts them to points, because models misplace clicks when they do the conversion themselves. A pixel outside the image is refused. `pointer` converts the point it reads back into the same pixels.
 
 ## Wire protocol
 
