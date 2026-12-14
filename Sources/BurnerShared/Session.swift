@@ -21,7 +21,7 @@ extension Burner {
     while Date() < deadline {
       try Task.checkCancellation()
       if let report = await readyAgentReport(user: user) { return report }
-      try await Task.sleep(for: .seconds(1))
+      try await Task.sleep(for: .milliseconds(250))
     }
 
     return nil
@@ -40,7 +40,7 @@ extension Burner {
   }
 
   // Logs the stage account in over Screen Sharing, which creates its GUI session without fast user switching,
-  // and returns once the agent there answers. The viewer pulls one small frame and detaches.
+  // and returns once the agent there answers and the login notices are gone.
   public static func login(user: String, timeout: TimeInterval = 60) async throws -> String {
     let sessionPresent = await hasGUISession(user: user)
     if sessionPresent {
@@ -53,6 +53,13 @@ extension Burner {
       return "already logged in"
     }
 
+    try await startSession(user: user, timeout: timeout)
+    return "logged in \(user), \(try await settle(user: user, quiet: 8))"
+  }
+
+  // Creates the GUI session over Screen Sharing and returns once its agent answers with Accessibility. The viewer
+  // pulls one small frame and detaches.
+  static func startSession(user: String, timeout: TimeInterval = 60) async throws {
     // The login writes the account's saved input settings to the shared devices, so an old copy would undo changes made since.
     guard syncedDigest(user) == InputSettings.digest(try InputSettings.snapshot()) else { throw BurnerError.refused("your keyboard, mouse or trackpad settings changed since \(user) got its copy, and its login would put the old ones back on your devices; run `burner setup \(user)` first") }
     let password = try ScreenSharing.password(user: user)
@@ -62,19 +69,16 @@ extension Burner {
     }
 
     try await requireAccessibility(user: user, report: report)
-    // The System Settings notices keep arriving for a while after login, later on an account's first one, so this sweeps until the window ends.
-    var dismissed = 0
-    let deadline = Date().addingTimeInterval(30)
+  }
 
-    while Date() < deadline {
-      try await Task.sleep(for: .seconds(3))
-      dismissed += try await dismissBanners(user: user)
-    }
-
-    // Login items show their welcome windows again on every login until someone finishes their onboarding.
+  // The System Settings notices keep arriving for a while after login, so this sweeps for up to 30 seconds, stopping
+  // once `quiet` seconds pass without one. Then it closes the welcome windows login items show on every login
+  // until someone finishes their onboarding.
+  static func settle(user: String, quiet: TimeInterval) async throws -> String {
+    let dismissed = try await dismissBanners(user: user, duration: 30, quiet: quiet)
     let response = try await send("close", [], user: user)
     guard response.ok else { throw BurnerError.refused(response.output) }
-    return "logged in \(user), dismissed \(dismissed) notices, \(response.output)"
+    return "dismissed \(dismissed) notices, \(response.output)"
   }
 
   private static func agentStartupError(user: String, timeout: TimeInterval, message: String) async throws -> BurnerError {

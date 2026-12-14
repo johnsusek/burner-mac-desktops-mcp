@@ -124,7 +124,7 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 
 ## Notification banners
 
-Do Not Disturb holds back most notifications, but System Settings notices still show and stay until dismissed. `dismiss` drags from 200 points left of the main display's right edge to the edge, 90 points down, and stops once a swipe changes less than about 1% of the top-right 400x300 area. The notices keep arriving for a while after login, later on an account's first one, so `login` sweeps every 3 seconds for 30 seconds.
+Do Not Disturb holds back most notifications, but System Settings notices still show and stay until dismissed. `dismiss` drags from 200 points left of the main display's right edge to the edge, 90 points down, and stops once a swipe changes less than about 1% of the 400x260 area below the menu bar at the top right. The notices keep arriving for a while after login, so `login` keeps one viewer on that area, compares it every second with how it looked once clear, and swipes only when it changes. It stops after 30 seconds, or once 8 seconds pass with no notice. A new account's first login brings its notices later, so `create` always watches the full 30 seconds, and turns on Do Not Disturb and bares the desktop before it starts.
 
 ## Swift library
 

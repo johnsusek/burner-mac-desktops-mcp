@@ -119,7 +119,7 @@ These run in your account and work while the stage account is logged out. Each n
 
 | Command | Behavior |
 | --- | --- |
-| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices for 30 s and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every stage account. |
+| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every stage account. |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the session to end |
 | `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
 | `display` | Prints the stage user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
