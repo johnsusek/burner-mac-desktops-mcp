@@ -4,7 +4,7 @@ import IOKit
 
 // Keyboards, mice and trackpads are shared by every session, and each session's systemsettingsagent writes its own
 // account's input settings (modifier keys, key repeat, tracking and scrolling) to them when the session starts or a
-// device reconnects. Stage accounts hold a copy of the owner's settings, so what they write is what the owner has.
+// device reconnects. Burner accounts hold a copy of the owner's settings, so what they write is what the owner has.
 // A snapshot is an XML property list of host ("any" or "current") to domain to key to value.
 public enum InputSettings {
   static let globalDomain = kCFPreferencesAnyApplication as String

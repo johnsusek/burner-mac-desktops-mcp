@@ -9,7 +9,7 @@ import Foundation
 public enum ScreenSharing {
   static let keychainService = "burner-vnc"
 
-  // Stage passwords live in this account's login keychain, one item per stage account, created and read only through
+  // Burner passwords live in this account's login keychain, one item per burner account, created and read only through
   // /usr/bin/security, which is then on the item's access list and reads it without a prompt.
   // The password goes in on its stdin, never in arguments.
   public static func storePassword(user: String, password: String) throws {

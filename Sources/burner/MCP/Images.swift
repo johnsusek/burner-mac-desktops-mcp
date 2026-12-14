@@ -2,7 +2,7 @@ import BurnerShared
 import CoreGraphics
 import os
 
-// The last image each stage account's `shot` or `stream` returned. Pointer tools take pixels in it, so a model never
+// The last image each burner account's `shot` or `stream` returned. Pointer tools take pixels in it, so a model never
 // converts to points itself.
 private let lastImages = OSAllocatedUnfairLock(initialState: [String: ImageArea]())
 

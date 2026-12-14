@@ -9,7 +9,7 @@
 
 Drive other macOS user accounts on your system: take screenshots, stream frames, click, type, open apps and run shell commands in their GUI sessions. Use it from the command line, or as an MCP server from Claude Code and other MCP clients.
 
-Stage sessions run in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
+Burner sessions run in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
 
 ```sh
 burner create bench            # make an account, set it up, log it in
@@ -27,7 +27,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 - [Requirements](#requirements)
 - [Build and install](#build-and-install)
 - [MCP server](#mcp-server)
-- [Stage accounts](#stage-accounts)
+- [Burner accounts](#burner-accounts)
 - [Command reference](#command-reference)
 - [Coordinates and captures](#coordinates-and-captures)
 - [License](#license)
@@ -40,10 +40,10 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 | Swift 6 toolchain | `swift-tools-version: 6.0` (sources compile in Swift 5 language mode) |
 | A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `BURNER_IDENTITY` |
 | Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots, streams and banner dismissal all go through `127.0.0.1:5900` |
-| An admin account you can `sudo` from | Creating, setting up and deleting stage accounts runs `account.sh` as root |
+| An admin account you can `sudo` from | Creating, setting up and deleting burner accounts runs `account.sh` as root |
 | A terminal for `create`, `setup` and `delete` | `sudo` reads your password from it |
 | `~/.local/bin` on your `PATH` | Where `build.sh` installs the `burner` client |
-| All stage displays at the same scale | Captures refuse mixed-scale display layouts |
+| All burner displays at the same scale | Captures refuse mixed-scale display layouts |
 
 ## Build and install
 
@@ -51,7 +51,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 ./build.sh
 ```
 
-`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, installs `account.sh` to `/usr/local/libexec/burner` (asking for your `sudo` password when the script changed), publishes the agent to `/Users/Shared/burner/owner-files`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
+`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, installs `account.sh` to `/usr/local/libexec/burner` (asking for your `sudo` password when the script changed), publishes the agent to `/Users/Shared/burner/owner-files`, and updates the agent in every logged-in burner account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
 
 | Environment variable | Effect |
 | --- | --- |
@@ -65,14 +65,14 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 claude mcp add -s user burner -- ~/.local/bin/burner mcp
 ```
 
-- Each tool takes an optional `user`; you can leave it out when you have only one stage account.
+- Each tool takes an optional `user`; you can leave it out when you have only one burner account.
 - `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels. Set `native` on `shot` to capture at the display's own scale, or `display` to capture a display other than the main one.
 - Pointer tools (`click`, `move`, `drag`, `scroll`...) take pixel positions in the last image `shot` or `stream` returned, so a client never converts to points. A `shot` region, in the same pixels, zooms in on part of the last image. `windows`, `place` and `display` stay in points.
 - `batch` runs a list of tools in order, with `wait` steps between them, and stops at the first that fails.
 - `create`, `setup` and `delete` only return the `burner` command for you to run in a terminal, since it asks for your password.
 - A failed command returns a tool error with the message the CLI would print.
 
-## Stage accounts
+## Burner accounts
 
 ```sh
 burner create bench
@@ -99,20 +99,20 @@ burner [--user USER] <command> [args]
 ```
 
 - `--user USER` must be the first argument.
-- `--user` can be left out while exactly one stage account exists.
+- `--user` can be left out while exactly one burner account exists.
 - `-h`, `--help` or `help` print usage and exit with status 2.
 - Errors print `burner: <message>` on stderr and exit with status 1.
 
 ### Account commands
 
-These run in your account and work while the stage account is logged out. Each names its account directly and ignores `--user`.
+These run in your account and work while the burner account is logged out. Each names its account directly and ignores `--user`.
 
 | Command | Behavior |
 | --- | --- |
-| `users [--status]` | Lists GUI session and agent status for each stage account. Use `--status` for tab-separated output. |
-| `create USER [--admin]` | Makes, sets up and logs in a new stage account (sudo in the terminal). Refuses until BurnerAgent has Accessibility. `--admin` makes an admin account, for apps that install helpers or packages |
-| `setup USER` | Reinstalls the agent and input settings in a stage account, then logs it in (sudo in the terminal) |
-| `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
+| `users [--status]` | Lists GUI session and agent status for each burner account. Use `--status` for tab-separated output. |
+| `create USER [--admin]` | Makes, sets up and logs in a new burner account (sudo in the terminal). Refuses until BurnerAgent has Accessibility. `--admin` makes an admin account, for apps that install helpers or packages |
+| `setup USER` | Reinstalls the agent and input settings in a burner account, then logs it in (sudo in the terminal) |
+| `delete USER` | Logs out and deletes a burner account and its home folder (sudo in the terminal) |
 
 `USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running burner.
 
@@ -120,10 +120,10 @@ These run in your account and work while the stage account is logged out. Each n
 
 | Command | Behavior |
 | --- | --- |
-| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every stage account. |
+| `login` | Logs the burner account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every burner account. |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the session to end |
 | `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
-| `display` | Prints the stage user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
+| `display` | Prints the burner user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
 
 ### Capture commands
 
@@ -156,8 +156,8 @@ These run in your account and work while the stage account is logged out. Each n
 | `close` | Closes every app's windows, menu-bar apps' too, leaving the apps running |
 | `windows [APP]` | Lists windows of every regular app, or of one app, as `App [index] x,y,w,h "title"` |
 | `place APP x,y,w,h [INDEX]` | Moves and resizes an app's window (default index 0) |
-| `install APP` | Copies a local `.app` into the stage account's `~/Applications`, quitting running copies first, and launches it |
-| `run COMMAND...` | Runs the arguments, joined by spaces, with `/bin/zsh -c` in the stage GUI session. Prints combined stdout and stderr. A non-zero exit prints `exit N` and the output, and the client exits 1 |
+| `install APP` | Copies a local `.app` into the burner account's `~/Applications`, quitting running copies first, and launches it |
+| `run COMMAND...` | Runs the arguments, joined by spaces, with `/bin/zsh -c` in the burner GUI session. Prints combined stdout and stderr. A non-zero exit prints `exit N` and the output, and the client exits 1 |
 
 `open` resolves app names by bundle id, then by a running app's name, then by looking for `NAME.app` in `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities` and `~/Applications`.
 
@@ -167,7 +167,7 @@ These run in your account and work while the stage account is logged out. Each n
 - **`run` timeout.** Commands are killed, with their whole process group, after 60 seconds. Start long-running work with `nohup COMMAND > LOG 2>&1 &`. Output goes to a temp file instead of a pipe, so background children don't block the agent.
 - **One command at a time.** A slow `run` delays every other command.
 - **Client timeout.** The client waits up to 90 seconds for an answer.
-- **Login guard.** `login` refuses if your input settings changed since the stage account's last copy, because its login would write the old ones back to the shared devices. Run `burner setup USER` first.
+- **Login guard.** `login` refuses if your input settings changed since the burner account's last copy, because its login would write the old ones back to the shared devices. Run `burner setup USER` first.
 
 ## Coordinates and captures
 

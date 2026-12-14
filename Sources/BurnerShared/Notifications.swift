@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// Stage accounts keep Do Not Disturb on, which holds back ordinary notifications. System Settings notices (background
+// Burner accounts keep Do Not Disturb on, which holds back ordinary notifications. System Settings notices (background
 // items, added extensions, blocked data access) show through it and stay until dismissed, so they are swiped away.
 extension Burner {
   // Do Not Disturb's state can't be read, so this toggles it, which turns it on only in an account where it is off.
@@ -15,7 +15,7 @@ extension Burner {
   // only when the corner changes. Returns how many banners went.
   public static func dismissBanners(user: String, duration: TimeInterval = 0, quiet: TimeInterval = .infinity) async throws -> Int {
     let all = try await displays(user: user)
-    guard let main = (all.first(where: \.main) ?? all.first)?.frame else { throw BurnerError.refused("the stage session has no display") }
+    guard let main = (all.first(where: \.main) ?? all.first)?.frame else { throw BurnerError.refused("the burner session has no display") }
     // Below the menu bar, whose clock would count as a change.
     let area = CGRect(x: main.maxX - 400, y: main.minY + 40, width: 400, height: 260)
     let from = "\(Int(main.maxX) - 200),\(Int(main.minY) + 90)"

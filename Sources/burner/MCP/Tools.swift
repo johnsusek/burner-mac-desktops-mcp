@@ -4,24 +4,24 @@ import CoreGraphics
 import MCP
 
 let instructions = """
-  Drives stage accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen. Use them for screenshots, recordings and UI checks instead of `screencapture`, computer use or posting events in the person's session.
+  Drives burner accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen. Use them for screenshots, recordings and UI checks instead of `screencapture`, computer use or posting events in the person's session.
   Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `place` and `display` use global points, for arranging windows.
   `batch` runs several tools in order in one call.
   If a tool finds no agent, call `login`.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead. AppleScript that stays in-process, such as `set the clipboard to`, is fine.
-  `run` runs zsh as the stage user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
-  A stage account can read the person's files but not write them. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
+  `run` runs zsh as the burner user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
+  A burner account can read the person's files but not write them. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
   To switch Light or Dark, `open` x-apple.systempreferences:com.apple.Appearance-Settings.extension, click Light or Dark, confirm with `defaults read -g AppleInterfaceStyle` (missing means Light), and quit System Settings with a scoped `pkill`. Leave other system settings, like the wallpaper, to the person.
   Shots taken while the person's screen is locked show the lock screen.
   `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password. Show it in a code block, and ask before suggesting `create` or `delete`.
   """
 
 let number: Value = ["type": "number"]
-let stageProperty: Value = ["type": "string", "description": "Stage account; can be left out while there is only one."]
+let userProperty: Value = ["type": "string", "description": "Burner account; can be left out while there is only one."]
 
-func schema(_ properties: [String: Value] = [:], required: [String] = [], stage: Bool = true) -> Value {
+func schema(_ properties: [String: Value] = [:], required: [String] = [], withUser: Bool = true) -> Value {
   var all = properties
-  if stage { all["user"] = stageProperty }
+  if withUser { all["user"] = userProperty }
   return ["type": "object", "properties": .object(all), "required": .array(required.map { .string($0) }), "additionalProperties": false]
 }
 
@@ -32,15 +32,15 @@ struct ToolDefinition {
   let run: (ToolInput) async throws -> [Tool.Content]
 }
 
-func stageTool(_ name: String, _ description: String, _ properties: ToolInput = [:], required: [String] = [], annotations: Tool.Annotations, run: @escaping (ToolInput, String) async throws -> [Tool.Content]) -> ToolDefinition {
+func burnerTool(_ name: String, _ description: String, _ properties: ToolInput = [:], required: [String] = [], annotations: Tool.Annotations, run: @escaping (ToolInput, String) async throws -> [Tool.Content]) -> ToolDefinition {
   let tool = Tool(name: name, description: description, inputSchema: schema(properties, required: required), annotations: annotations)
   return ToolDefinition(tool: tool) { input in
-    try await run(input, stageUser(input["user"]?.stringValue))
+    try await run(input, burnerUser(input["user"]?.stringValue))
   }
 }
 
 private func account(_ name: String, _ description: String, _ properties: ToolInput = [:]) -> ToolDefinition {
-  let tool = Tool(name: name, description: description, inputSchema: schema(properties.merging(["user": ["type": "string"]]) { $1 }, required: ["user"], stage: false), annotations: readOnly)
+  let tool = Tool(name: name, description: description, inputSchema: schema(properties.merging(["user": ["type": "string"]]) { $1 }, required: ["user"], withUser: false), annotations: readOnly)
   return ToolDefinition(tool: tool) { input in
     let account = try text(input, "user")
     guard account.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(account)") }
@@ -50,7 +50,7 @@ private func account(_ name: String, _ description: String, _ properties: ToolIn
 }
 
 private func agent(_ name: String, _ description: String, _ properties: ToolInput = [:], required: [String] = [], annotations: Tool.Annotations, decode: @escaping (ToolInput, String) throws -> [String] = { _, _ in [] }) -> ToolDefinition {
-  stageTool(name, description, properties, required: required, annotations: annotations) { input, user in
+  burnerTool(name, description, properties, required: required, annotations: annotations) { input, user in
     let output = try await forward(name, decode(input, user), user: user)
     return [reply(output.isEmpty ? "done" : output)]
   }
@@ -73,24 +73,24 @@ private func clickTool(_ name: String, _ description: String) -> ToolDefinition 
 }
 
 let tools: [ToolDefinition] = [
-  ToolDefinition(tool: Tool(name: "users", description: "Lists GUI session and agent status for each stage account.", inputSchema: schema(stage: false), annotations: readOnly)) { _ in
+  ToolDefinition(tool: Tool(name: "users", description: "Lists GUI session and agent status for each burner account.", inputSchema: schema(withUser: false), annotations: readOnly)) { _ in
     let report = await usersReport()
-    return [reply(report.isEmpty ? "no stage accounts" : report)]
+    return [reply(report.isEmpty ? "no burner accounts" : report)]
   },
-  account("create", "Returns the terminal command that makes, sets up and logs in a new stage account.", ["admin": ["type": "boolean", "default": false, "description": "Make an admin account, for apps that install helpers or packages."]]),
-  account("setup", "Returns the terminal command that reinstalls the agent and input settings in a stage account."),
-  account("delete", "Returns the terminal command that logs a stage account out and deletes it with its home folder."),
-  stageTool("login", "Logs the stage account in over Screen Sharing and waits for its agent.", annotations: idempotent) { _, user in
+  account("create", "Returns the terminal command that makes, sets up and logs in a new burner account.", ["admin": ["type": "boolean", "default": false, "description": "Make an admin account, for apps that install helpers or packages."]]),
+  account("setup", "Returns the terminal command that reinstalls the agent and input settings in a burner account."),
+  account("delete", "Returns the terminal command that logs a burner account out and deletes it with its home folder."),
+  burnerTool("login", "Logs the burner account in over Screen Sharing and waits for its agent.", annotations: idempotent) { _, user in
     [reply(try await Burner.login(user: user))]
   },
-  stageTool("logout", "Quits every app in the stage account and logs it out.", annotations: destructive) { _, user in
+  burnerTool("logout", "Quits every app in the burner account and logs it out.", annotations: destructive) { _, user in
     [reply(try await Burner.logout(user: user))]
   },
-  agent("update", "Replaces the stage account's agent with the one build.sh last published.", annotations: idempotent),
-  agent("display", "Reports the stage user, whether its agent may post events, and each display's origin, size in points and scale.", annotations: readOnly),
+  agent("update", "Replaces the burner account's agent with the one build.sh last published.", annotations: idempotent),
+  agent("display", "Reports the burner user, whether its agent may post events, and each display's origin, size in points and scale.", annotations: readOnly),
   shotTool,
   streamTool,
-  stageTool("dismiss", "Swipes notification banners off the top right of the main display.", annotations: additive) { _, user in
+  burnerTool("dismiss", "Swipes notification banners off the top right of the main display.", annotations: additive) { _, user in
     [reply("dismissed \(try await Burner.dismissBanners(user: user)) banners")]
   },
   agent("move", "Moves the pointer to a pixel.", pixel, required: ["x", "y"], annotations: idempotent) { input, user in
@@ -103,7 +103,7 @@ let tools: [ToolDefinition] = [
   agent("scroll", "Scrolls by lines at a pixel, where negative lines scroll content down.", pixel.merging(["lines": ["type": "integer", "minimum": .int(CommandLimits.scrollLines.lowerBound), "maximum": .int(CommandLimits.scrollLines.upperBound)]]) { $1 }, required: ["x", "y", "lines"], annotations: additive) { input, user in
     [try point(input, user), String(try whole(input, "lines"))]
   },
-  stageTool("pointer", "Moves the pointer to a pixel and reports the pixel where the stage session reads it back.", pixel, required: ["x", "y"], annotations: idempotent) { input, user in
+  burnerTool("pointer", "Moves the pointer to a pixel and reports the pixel where the burner session reads it back.", pixel, required: ["x", "y"], annotations: idempotent) { input, user in
     let image = try lastImage(user)
     let output = try await forward("pointer", [try point(input, user)], user: user)
     guard let match = output.firstMatch(of: #/read (-?\d+),(-?\d+)/#), let x = Double(match.1), let y = Double(match.2) else { throw BurnerError.refused("unexpected pointer answer: \(output)") }
@@ -130,10 +130,10 @@ let tools: [ToolDefinition] = [
     return [try text(input, "app"), "\(try amount(input, "x")),\(try amount(input, "y")),\(try amount(input, "width")),\(try amount(input, "height"))", String(index)]
   },
   agent("close", "Closes every app's windows, menu-bar apps' too, leaving the apps running.", annotations: destructive),
-  agent("install", "Copies a local .app into the stage account's ~/Applications, quitting running copies first, and launches it.", ["path": ["type": "string"]], required: ["path"], annotations: destructive) { input, _ in
+  agent("install", "Copies a local .app into the burner account's ~/Applications, quitting running copies first, and launches it.", ["path": ["type": "string"]], required: ["path"], annotations: destructive) { input, _ in
     [try text(input, "path")]
   },
-  agent("run", "Runs a zsh command in the stage account's GUI session for up to 60 seconds and returns its output.", ["command": ["type": "string"]], required: ["command"], annotations: Tool.Annotations(destructiveHint: true, openWorldHint: true)) { input, _ in
+  agent("run", "Runs a zsh command in the burner account's GUI session for up to 60 seconds and returns its output.", ["command": ["type": "string"]], required: ["command"], annotations: Tool.Annotations(destructiveHint: true, openWorldHint: true)) { input, _ in
     [try text(input, "command")]
   },
   batchTool,

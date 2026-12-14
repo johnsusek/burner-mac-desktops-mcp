@@ -8,7 +8,7 @@ SHARED=/Users/Shared/burner
 OWNER_FILES=$SHARED/owner-files
 LABEL=net.johnsolo.burner.agent
 # Every account `create` makes joins this group, and setup and delete refuse accounts outside it.
-GROUP=burnerstage
+GROUP=burneraccounts
 ACTION=${1:-}
 NAME=${2:-}
 ADMIN=${3:-}
@@ -19,7 +19,7 @@ if [ "$ACTION" != prepare ]; then
   [[ "$NAME" =~ ^[a-z_][a-z0-9_]{0,30}$ ]] || { echo "usage: account.sh create|setup|delete USER (a short account name)"; exit 1; }
   [ -z "$ADMIN" ] || { [ "$ACTION" = create ] && [ "$ADMIN" = --admin ]; } || { echo "usage: account.sh create USER [--admin]"; exit 1; }
   [ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running burner"; exit 1; }
-  # sudo -u fails in a working directory the stage account can't read.
+  # sudo -u fails in a working directory the burner account can't read.
   cd /
 fi
 
@@ -70,7 +70,7 @@ create() {
   printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
   createhomedir -c -u "$NAME" >/dev/null
   dseditgroup -o edit -a "$NAME" -t user com.apple.access_screensharing
-  dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Burner stage accounts" "$GROUP"
+  dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Burner accounts" "$GROUP"
   dseditgroup -o edit -a "$NAME" -t user "$GROUP"
 
   # The keys a new account on macOS 27.2.1 holds once someone has clicked through Setup Assistant.
@@ -109,7 +109,7 @@ create() {
 # only that account can write, and copies the owner's input settings in. A logged-in account gets the new agent at once.
 # Everything in the account's home runs as the account, so a link it planted there can't aim a root write elsewhere.
 setup() {
-  dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a stage account (not in $GROUP)"; exit 1; }
+  dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a burner account (not in $GROUP)"; exit 1; }
   local uid home plist uuid saver hotkeys
   uid=$(id -u "$NAME")
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
@@ -142,7 +142,7 @@ setup() {
 <string>$home/Library/Logs/burner-agent.log</string>
 EOF
 
-  # A stage session that starts its screen saver locks, and nobody is there to unlock it.
+  # A burner session that starts its screen saver locks, and nobody is there to unlock it.
   uuid=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/ { print $4 }')
   saver="$home/Library/Preferences/ByHost/com.apple.screensaver.$uuid.plist"
   sudo -u "$NAME" test -e "$saver" || sudo -u "$NAME" plutil -create binary1 "$saver"
@@ -165,7 +165,7 @@ EOF
 
 # Only accounts `create` made, and only while logged out, so no session loses its work.
 delete() {
-  dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a stage account (not in $GROUP)"; exit 1; }
+  dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a burner account (not in $GROUP)"; exit 1; }
   local uid
   uid=$(id -u "$NAME")
 

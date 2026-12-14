@@ -1,6 +1,6 @@
 import Foundation
 
-// Making, setting up and deleting stage accounts. The root half is account.sh, which runs through sudo in the
+// Making, setting up and deleting burner accounts. The root half is account.sh, which runs through sudo in the
 // terminal the command runs in, so whoever runs it types this account's password there.
 extension Burner {
   // Accounts that own a folder in the shared folder, which only `account.sh setup` makes.
@@ -15,7 +15,7 @@ extension Burner {
     try requireTerminal("create \(user)")
     guard getpwnam(user) == nil else { throw BurnerError.refused("\(user) already exists") }
     // A new account would log in without Do Not Disturb, which takes the agent's key press.
-    guard try await agentHasAccessibility() else { throw BurnerError.refused("turn on BurnerAgent in System Settings > Privacy & Security > Accessibility first (add \(ownerFiles)/BurnerAgent.app if it isn't listed); without it the agent can't click or type in stage accounts") }
+    guard try await agentHasAccessibility() else { throw BurnerError.refused("turn on BurnerAgent in System Settings > Privacy & Security > Accessibility first (add \(ownerFiles)/BurnerAgent.app if it isn't listed); without it the agent can't click or type in burner accounts") }
     let alphabet = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
     try ScreenSharing.storePassword(user: user, password: String((0..<24).map { _ in alphabet.randomElement()! }))
 
@@ -77,7 +77,7 @@ extension Burner {
   // Logs the account out first, then deletes it with its home folder and forgets its password.
   public static func delete(user: String) async throws -> String {
     try requireTerminal("delete \(user)")
-    guard users().contains(user) else { throw BurnerError.refused("\(user) is not a stage account") }
+    guard users().contains(user) else { throw BurnerError.refused("\(user) is not a burner account") }
     if await isAgentReady(user: user) { _ = try await logout(user: user) }
     try await runAccountScript("delete", user)
     try ScreenSharing.forgetPassword(user: user)

@@ -8,7 +8,7 @@ public let sharedRoot = "/Users/Shared/burner"
 // The owner's folder inside the root-owned shared folder: the published agent and apps on their way into an account.
 public let ownerFiles = "\(sharedRoot)/owner-files"
 
-// Each stage account's folder is made by `account.sh setup` and only that account can write it,
+// Each burner account's folder is made by `account.sh setup` and only that account can write it,
 // so no other account can put a socket where its agent's should be.
 public func socketPath(_ user: String) -> String { "\(sharedRoot)/\(user)/agent.sock" }
 

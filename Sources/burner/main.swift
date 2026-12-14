@@ -4,15 +4,15 @@ import BurnerShared
 
 let usage = """
   usage: burner [--user USER] <command> [args]
-  --user picks the stage account, and can be left out while there is only one
+  --user picks the burner account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
-    users [--status]               list GUI session and agent status for each stage account
-    create USER [--admin]          make a stage account, set it up and log it in (sudo asks in this terminal)
-    setup USER                     reinstall the agent and input settings in a stage account (sudo asks in this terminal)
-    delete USER                    log a stage account out and delete it with its home folder (sudo asks in this terminal)
-    display                        stage user, Accessibility grant and displays
+    users [--status]               list GUI session and agent status for each burner account
+    create USER [--admin]          make a burner account, set it up and log it in (sudo asks in this terminal)
+    setup USER                     reinstall the agent and input settings in a burner account (sudo asks in this terminal)
+    delete USER                    log a burner account out and delete it with its home folder (sudo asks in this terminal)
+    display                        burner user, Accessibility grant and displays
     shot [x,y,w,h] [--1x] [--out FILE]
-                                   capture the stage screen (or a region in points on one display) at the
+                                   capture the burner screen (or a region in points on one display) at the
                                    display's scale, or 1x with --1x, to FILE or a temp file; prints the path,
                                    and on stderr how its pixels map to points
     stream [--count N] [--out DIR] save N live frames (default 4) as JPEGs in DIR or a temp folder; prints each path
@@ -27,11 +27,11 @@ let usage = """
     activate APP                   bring an app to the front
     close                          close every app's windows, menu-bar apps' too, leaving the apps running
     open TARGET                    open a URL, file, bundle id or app name (Electron apps get flags that keep them painting)
-    run COMMAND...                 run a shell command in the stage GUI session; prints its output
-    install APP                    copy an .app into the stage account's ~/Applications and relaunch it
+    run COMMAND...                 run a shell command in the burner GUI session; prints its output
+    install APP                    copy an .app into the burner account's ~/Applications and relaunch it
     update                         replace the running agent with the one published by build.sh
-    login                          log the stage account in over Screen Sharing and wait for its agent
-    logout                         quit every stage app and log the stage account out
+    login                          log the burner account in over Screen Sharing and wait for its agent
+    logout                         quit every app in the burner account and log it out
     mcp                            serve these commands as MCP tools over stdio
   """
 
@@ -68,7 +68,7 @@ if command == "mcp" {
   exit(0)
 }
 
-// Account commands name their account; they run as this account and work while the stage account is logged out.
+// Account commands name their account; they run as this account and work while the burner account is logged out.
 if ["users", "create", "setup", "delete"].contains(command) {
   let admin = command == "create" && args.last == "--admin"
   if admin { args.removeLast() }
@@ -93,12 +93,12 @@ if ["users", "create", "setup", "delete"].contains(command) {
 let user: String
 
 do {
-  user = try stageUser(namedUser)
+  user = try burnerUser(namedUser)
 } catch {
   fail("\(error)")
 }
 
-// Session commands talk to Screen Sharing from this account, so they work while the stage account is logged out.
+// Session commands talk to Screen Sharing from this account, so they work while the burner account is logged out.
 if ["login", "logout"].contains(command) {
   do {
     print(command == "login" ? try await Burner.login(user: user) : try await Burner.logout(user: user))

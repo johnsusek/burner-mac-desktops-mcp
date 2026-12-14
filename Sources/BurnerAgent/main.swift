@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import BurnerCore
 
-// Runs in the stage account's GUI session (started by its LaunchAgent) and serves the single uid given by
+// Runs in the burner account's GUI session (started by its LaunchAgent) and serves the single uid given by
 // --allow-uid. Connections are read independently. One executor runs commands in the GUI session with this app's
 // Accessibility grant.
 
@@ -23,7 +23,7 @@ if arguments.count == 2, arguments[1] == "--check-access" {
   exit(0)
 }
 
-// account.sh runs the published agent as the stage account with the owner's input settings on stdin, to write them
+// account.sh runs the published agent as the burner account with the owner's input settings on stdin, to write them
 // into its preference files before it logs in.
 if arguments.count == 3, arguments[1] == "--write-inputs" {
   do {

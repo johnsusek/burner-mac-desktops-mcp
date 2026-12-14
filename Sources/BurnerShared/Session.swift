@@ -1,6 +1,6 @@
 import Foundation
 
-// Logging the stage account in and out, which needs no one at the stage screen.
+// Logging the burner account in and out, which needs no one at the burner screen.
 extension Burner {
   package static func hasGUISession(user: String) async -> Bool {
     (try? await processExists("loginwindow", user: user)) == true
@@ -39,7 +39,7 @@ extension Burner {
     }
   }
 
-  // Logs the stage account in over Screen Sharing, which creates its GUI session without fast user switching,
+  // Logs the burner account in over Screen Sharing, which creates its GUI session without fast user switching,
   // and returns once the agent there answers and the login notices are gone.
   public static func login(user: String, timeout: TimeInterval = 60) async throws -> String {
     let sessionPresent = await hasGUISession(user: user)
@@ -90,7 +90,7 @@ extension Burner {
   }
 
   // Without Accessibility, macOS drops every event the agent posts. The grant is stored for the whole Mac, so one
-  // approval covers every stage account, but an agent keeps reading the grant it started with, so it restarts once.
+  // approval covers every burner account, but an agent keeps reading the grant it started with, so it restarts once.
   static func requireAccessibility(user: String, report: Response) async throws {
     let missing = "accessibility (post events): false"
     guard report.output.contains(missing) else { return }
@@ -103,10 +103,10 @@ extension Burner {
     }
 
     guard restarted.output.contains(missing) else { return }
-    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(ownerFiles)/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
+    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(ownerFiles)/BurnerAgent.app if it isn't listed). That grant covers every burner account. Then call login again to clear the notices.")
   }
 
-  // Has the agent quit every app and log the stage account out, then waits for its loginwindow to go away, which
+  // Has the agent quit every app and log the burner account out, then waits for its loginwindow to go away, which
   // outlives the agent by a few seconds; a login before then would find the dying session and wait on it.
   public static func logout(user: String, timeout: TimeInterval = 60) async throws -> String {
     let response = try await send("logout", user: user)
@@ -118,7 +118,7 @@ extension Burner {
       try await Task.sleep(for: .milliseconds(250))
     }
 
-    throw BurnerError.refused("\(response.output)\nthe session was still there \(Int(timeout)) seconds later; see ~/Library/Logs/burner-agent.log in the stage account")
+    throw BurnerError.refused("\(response.output)\nthe session was still there \(Int(timeout)) seconds later; see ~/Library/Logs/burner-agent.log in the burner account")
   }
 
   static func offThread<Value>(_ body: @escaping () throws -> Value) async throws -> Value {

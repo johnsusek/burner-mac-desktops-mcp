@@ -5,7 +5,7 @@ import MCP
 private let maximumEdge = 1920
 private let displayProperty: Value = ["type": "integer", "minimum": 0, "description": "Display id from `display`; the main display when left out."]
 
-let shotTool = stageTool("shot", "Captures a display, or a region of the last image to see it closer, as a PNG.", frame.merging(["display": displayProperty, "native": ["type": "boolean", "default": false, "description": "Capture at the display's own scale instead of capping the long edge at 1920 pixels."]]) { $1 }, annotations: readOnly) { input, user in
+let shotTool = burnerTool("shot", "Captures a display, or a region of the last image to see it closer, as a PNG.", frame.merging(["display": displayProperty, "native": ["type": "boolean", "default": false, "description": "Capture at the display's own scale instead of capping the long edge at 1920 pixels."]]) { $1 }, annotations: readOnly) { input, user in
   let fields = frame.keys.filter { input[$0] != nil }
   guard fields.isEmpty || fields.count == frame.count else { throw BurnerError.refused("a region needs x, y, width and height") }
   guard fields.isEmpty || input["display"] == nil else { throw BurnerError.refused("give a region or a display, not both") }
@@ -28,7 +28,7 @@ let shotTool = stageTool("shot", "Captures a display, or a region of the last im
 private let frameCount = 1...20
 private let defaultFrameCount = 4
 
-let streamTool = stageTool("stream", "Captures live JPEG frames of a display at about four frames per second, with a maximum long edge of 1920 pixels.", ["display": displayProperty, "count": ["type": "integer", "minimum": .int(frameCount.lowerBound), "maximum": .int(frameCount.upperBound), "default": .int(defaultFrameCount)]], annotations: readOnly) { input, user in
+let streamTool = burnerTool("stream", "Captures live JPEG frames of a display at about four frames per second, with a maximum long edge of 1920 pixels.", ["display": displayProperty, "count": ["type": "integer", "minimum": .int(frameCount.lowerBound), "maximum": .int(frameCount.upperBound), "default": .int(defaultFrameCount)]], annotations: readOnly) { input, user in
   let count = try whole(input, "count", default: defaultFrameCount)
   guard frameCount.contains(count) else { throw BurnerError.refused("count must be 1 to 20") }
   var frames: [Tool.Content] = []

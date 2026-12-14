@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import os
 
-// Captures come from a Screen Sharing viewer attached to the stage session, so the agent needs no Screen Recording
+// Captures come from a Screen Sharing viewer attached to the burner session, so the agent needs no Screen Recording
 // grant, and the viewer itself turns on rendering of Metal content in a switched-out session.
 extension Burner {
   public static func displays(user: String) async throws -> [Display] {
@@ -57,7 +57,7 @@ extension Burner {
       return (chosen.frame, all)
     }
 
-    guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
+    guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the burner session has no display") }
     return (main.frame, all)
   }
 

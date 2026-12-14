@@ -3,7 +3,7 @@
 ## Components
 
 ```
-your account                                stage account (background GUI session)
+your account                                burner account (background GUI session)
 ------------                                --------------------------------------
 burner --- JSON over a Unix socket ----> BurnerAgent (LaunchAgent, Accessibility)
     |         /Users/Shared/burner/        posts CGEvents at the session tap
@@ -16,7 +16,7 @@ burner --- JSON over a Unix socket ----> BurnerAgent (LaunchAgent, Accessibility
 | Component | Runs as | Role |
 | --- | --- | --- |
 | `burner` (`Sources/burner`) | Your account | CLI and, as `burner mcp`, a stdio MCP server. Handles account, session and capture commands itself and forwards the rest to the agent |
-| `BurnerAgent` (`Sources/BurnerAgent`) | Each stage account, in its GUI session | Background app (`LSUIElement`). Serves one uid on a Unix socket and runs input, app, window and shell commands |
+| `BurnerAgent` (`Sources/BurnerAgent`) | Each burner account, in its GUI session | Background app (`LSUIElement`). Serves one uid on a Unix socket and runs input, app, window and shell commands |
 | `BurnerCore` (`Sources/BurnerCore`) | Linked into both programs | Socket protocol, coordinates, command limits and input settings |
 | `BurnerShared` (`Sources/BurnerShared`) | Linked into the client and other Swift apps | Socket client, account management, Screen Sharing and captures |
 | `account.sh` | Root, through sudo | Root half of `create`, `setup` and `delete` |
@@ -39,7 +39,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 - Refuses unless the published agent has Accessibility, which it checks by opening the agent with `--check-access` through LaunchServices, so the grant read is the agent's own
 - Generates a random 24-character password and stores it in your login keychain (service `burner-vnc`, account `USER`)
 - Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
-- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burnerstage` groups, creating `burnerstage` if needed
+- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burneraccounts` groups, creating `burnerstage` if needed
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` as the new account, so the first login skips Setup Assistant
 - Writes `com.apple.WindowManager` (no desktop widgets) the same way
 - Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on, then has the agent empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a black wallpaper
@@ -49,14 +49,14 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 
 | Step | Detail |
 | --- | --- |
-| Socket folder | Makes `/Users/Shared/burner/USER`, owned by the stage account, mode 755 |
+| Socket folder | Makes `/Users/Shared/burner/USER`, owned by the burner account, mode 755 |
 | Agent | Copies `BurnerAgent.app` into `~USER/Applications` |
 | LaunchAgent | `~USER/Library/LaunchAgents/net.johnsolo.burner.agent.plist`: Aqua sessions only, `RunAtLoad`, `KeepAlive`, `--allow-uid <your uid>`, stderr to `~/Library/Logs/burner-agent.log` |
 | Screen saver | `idleTime 0` in the per-host `com.apple.screensaver` prefs |
 | Do Not Disturb shortcut | Binds symbolic hotkey 175 to ctrl-option-cmd-D |
 | Input settings | Copies your keyboard, mouse and trackpad preferences into the account's preference files |
 
-`burner delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing and `burnerstage` groups, runs `sysadminctl -deleteUser`, and removes its shared folder. The client deletes the keychain item last.
+`burner delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing and `burneraccounts` groups, runs `sysadminctl -deleteUser`, and removes its shared folder. The client deletes the keychain item last.
 
 ## MCP server
 
@@ -107,25 +107,25 @@ The server keeps the last image each account's `shot` or `stream` returned (`Sou
 
 ## Input
 
-- Events are posted from a `.combinedSessionState` event source to `.cgSessionEventTap`, so they reach the stage session while it is switched out.
+- Events are posted from a `.combinedSessionState` event source to `.cgSessionEventTap`, so they reach the burner session while it is switched out.
 - The pointer is never warped, so the console user's cursor stays put.
 - Each press in a double or triple click carries its click count, so apps see a real multi-click.
 - Window listing and placement use Accessibility, so nothing needs the Automation permission, whose prompts can't be answered in a switched-out session.
 
 ## Input settings
 
-Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings to them when it starts or a device reconnects. Stage accounts get a copy of yours so their logins don't reset your devices:
+Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings to them when it starts or a device reconnects. Burner accounts get a copy of yours so their logins don't reset your devices:
 
 | Copied | Hosts |
 | --- | --- |
 | Global-domain keys starting with `com.apple.keyboard.`, `com.apple.mouse.`, `com.apple.trackpad.`, `com.apple.scrollwheel.`, `com.apple.swipescrolldirection`, `KeyRepeat`, `InitialKeyRepeat` | Any host and current host |
 | All of `com.apple.AppleMultitouchTrackpad`, `com.apple.driver.AppleBluetoothMultitouch.trackpad`, `com.apple.AppleMultitouchMouse`, `com.apple.driver.AppleBluetoothMultitouch.mouse` | Any host and current host |
 
-- Logged-out accounts: `account.sh` runs the agent as the stage account with `--write-inputs HOME` to write the preference files directly.
+- Logged-out accounts: `account.sh` runs the agent as the burner account with `--write-inputs HOME` to write the preference files directly.
 - Logged-in accounts: the agent's `inputs` command applies them through `cfprefsd`.
 - The digest of each account's last copy is kept in your `net.johnsolo.burner` defaults under `inputs.<user>`.
 - Before every agent command except `update`, the client compares a SHA-256 of your current settings with that digest and sends them again if they differ.
-- `login` refuses if your settings changed since the last copy, because the stage login would write the old ones back to the shared devices.
+- `login` refuses if your settings changed since the last copy, because the burner login would write the old ones back to the shared devices.
 
 ## Notification banners
 
@@ -153,13 +153,13 @@ for try await jpeg in Burner.stream(user: "bench", scale: 1, fps: 4) {
 | API | Returns | Notes |
 | --- | --- | --- |
 | `send(_ command:, _ args: = [], user:, timeout: = 90)` | `Response` | One agent command. A failed command comes back with `ok == false`, not as a throw. Cancelling the task closes the connection |
-| `users()` | `[String]` | Stage accounts |
+| `users()` | `[String]` | Burner accounts |
 | `create(user:admin:)` | `String` | Same as `burner create` |
 | `setup(user:)` | `String` | Same as `burner setup` |
 | `delete(user:)` | `String` | Same as `burner delete` |
 | `login(user:, timeout: = 60)` | `String` | Same as `burner login` |
 | `logout(user:, timeout: = 60)` | `String` | Same as `burner logout` |
-| `displays(user:)` | `[Display]` | Stage displays in global points |
+| `displays(user:)` | `[Display]` | Burner displays in global points |
 | `shot(user:, region: = nil, scale: = nil)` | `(png: Data, mapping: String)` | `scale` is pixels per point; `nil` keeps the display's own scale |
 | `stream(user:, scale: = 1, fps: = 4)` | `AsyncThrowingStream<Data, Error>` | JPEG frames until you stop iterating |
 | `dismissBanners(user:, limit: = 30)` | `Int` | Number of banners swiped away |
@@ -207,13 +207,13 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 - `account.sh` makes `/Users/Shared/burner` belong to root, mode 755, before every action (and `build.sh` runs `sudo account.sh prepare` when it doesn't yet). Nobody else can put an entry there, so no one can plant a link where root later makes an account's folder, and because `/Users/Shared` is sticky, no one but root can swap the folder itself.
 - Inside it, `owner-files` belongs to your account and holds the published agent and the `drop` folder.
-- `account.sh setup` gives each stage account a folder in the shared folder that only that account can write, so no other account can put a socket where its agent's should be.
+- `account.sh setup` gives each burner account a folder in the shared folder that only that account can write, so no other account can put a socket where its agent's should be.
 - It starts the agent with `--allow-uid` set to the uid that ran sudo.
 - The agent makes the socket mode 0666, reads each connection's peer uid with `getpeereid`, and closes any connection from another uid before reading it, logging the refusal.
 
 ### Passwords
 
-- Stage passwords stay in your login keychain (service `burner-vnc`), readable without a prompt only by `/usr/bin/security`, which the client runs to fetch them. `account.sh` reads them with `sudo -u <you> security find-generic-password`.
+- Burner passwords stay in your login keychain (service `burner-vnc`), readable without a prompt only by `/usr/bin/security`, which the client runs to fetch them. `account.sh` reads them with `sudo -u <you> security find-generic-password`.
 - They go to `security` and `dscl` on stdin, never in a command line.
 - They go over the network only to Screen Sharing on 127.0.0.1, encrypted with the session's Diffie-Hellman key.
 
@@ -222,12 +222,12 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
 - `sudo` runs `/usr/local/libexec/burner/account.sh`, which only root can change. Before running it, the client checks that the script and every folder above it belong to root and that neither group nor others can write them, and refuses otherwise.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
-- `account.sh` writes inside a stage account's home only as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
+- `account.sh` writes inside a burner account's home only as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
 - A `create` that fails after the account exists deletes the account again.
-- `--user` and the MCP `user` argument must name an existing stage account.
-- `setup` and `delete` refuse accounts outside the `burnerstage` group, which only `create` adds to. `delete` also refuses if the session is still running 15 seconds after logout.
-- Stage accounts are in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
-- `run` executes any shell command as the stage user, and the agent holds that session's Accessibility permission.
+- `--user` and the MCP `user` argument must name an existing burner account.
+- `setup` and `delete` refuse accounts outside the `burneraccounts` group, which only `create` adds to. `delete` also refuses if the session is still running 15 seconds after logout.
+- Burner accounts are in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
+- `run` executes any shell command as the burner user, and the agent holds that session's Accessibility permission.
 
 ### Other
 
@@ -242,22 +242,22 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `~/.local/bin/burner` | You | Client |
 | `/usr/local/libexec/burner/account.sh` | Root | Root script |
 | `/Users/Shared/burner/` | Root | Shared folder |
-| `/Users/Shared/burner/owner-files/BurnerAgent.app` | You (published) | Agent copied into stage accounts |
+| `/Users/Shared/burner/owner-files/BurnerAgent.app` | You (published) | Agent copied into burner accounts |
 | `/Users/Shared/burner/owner-files/drop/` | You | Apps in transit for `install` |
-| `/Users/Shared/burner/USER/agent.sock` | Stage | Agent socket |
-| `~/Applications/BurnerAgent.app` | Stage | Installed agent |
-| `~/Library/LaunchAgents/net.johnsolo.burner.agent.plist` | Stage | LaunchAgent |
-| `~/Library/Logs/burner-agent.log` | Stage | Agent log |
-| Login keychain, service `burner-vnc` | You | Stage passwords |
+| `/Users/Shared/burner/USER/agent.sock` | Burner | Agent socket |
+| `~/Applications/BurnerAgent.app` | Burner | Installed agent |
+| `~/Library/LaunchAgents/net.johnsolo.burner.agent.plist` | Burner | LaunchAgent |
+| `~/Library/Logs/burner-agent.log` | Burner | Agent log |
+| Login keychain, service `burner-vnc` | You | Burner passwords |
 | Defaults domain `net.johnsolo.burner` | You | Input settings digests |
 
 ## Troubleshooting
 
 | Message | Meaning |
 | --- | --- |
-| `no agent at ...; log the stage account in with burner login` | The stage account is logged out or not set up |
+| `no agent at ...; log the burner account in with burner login` | The burner account is logged out or not set up |
 | `the agent closed the connection without an answer (wrong uid? ...)` | The agent serves a different uid; check its log |
-| `pick a stage account with --user: ...` | More than one stage account exists |
+| `pick a burner account with --user: ...` | More than one burner account exists |
 | `connect to Screen Sharing on 127.0.0.1:5900: ...` | Turn on Screen Sharing in System Settings > General > Sharing |
 | `Screen Sharing refused the password for USER` | The stored password no longer matches the account; delete the account and create it again |
 | `no keychain item burner-vnc for USER` | The account's password is gone from your keychain; delete the account and create it again |

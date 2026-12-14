@@ -3,12 +3,12 @@ import BurnerShared
 
 // The parts of a command that the CLI and the MCP server share.
 
-// A named account, or the only stage account there is.
-func stageUser(_ named: String?) throws -> String {
+// A named account, or the only burner account there is.
+func burnerUser(_ named: String?) throws -> String {
   let users = Burner.users()
-  guard !users.isEmpty else { throw BurnerError.refused("no stage account; make one with `burner create USER`") }
+  guard !users.isEmpty else { throw BurnerError.refused("no burner account; make one with `burner create USER`") }
   if let named, users.contains(named) { return named }
-  guard named == nil, users.count == 1 else { throw BurnerError.refused("\(named.map { "\($0) is not a stage account; " } ?? "")name one of the stage accounts: \(users.joined(separator: ", "))") }
+  guard named == nil, users.count == 1 else { throw BurnerError.refused("\(named.map { "\($0) is not a burner account; " } ?? "")name one of the burner accounts: \(users.joined(separator: ", "))") }
   return users[0]
 }
 
@@ -36,7 +36,7 @@ func forward(_ command: String, _ args: [String], user: String) async throws -> 
   if command == "install" { args = [try publish(app: args[0])] }
   // Every local account can read the shared folder, so the app's copy goes once the agent has its own, or the command fails.
   defer { if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) } }
-  // A device that reconnects makes every session write its input settings again, so the stage copy stays current.
+  // A device that reconnects makes every session write its input settings again, so the burner copy stays current.
   // An agent too old to take them gets them on the first command after its update.
   if command != "update" { try await Burner.syncInputs(user: user) }
   let response = try await Burner.send(command, args, user: user)
@@ -44,7 +44,7 @@ func forward(_ command: String, _ args: [String], user: String) async throws -> 
   return response.output.hasSuffix("\n") ? String(response.output.dropLast()) : response.output
 }
 
-// Apps go to the stage account through the shared folder, which it can read but not this account's home.
+// Apps go to the burner account through the shared folder, which it can read but not this account's home.
 func publish(app path: String) throws -> String {
   let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
   guard FileManager.default.fileExists(atPath: source.appendingPathComponent("Contents/Info.plist").path) else { throw BurnerError.refused("not an app bundle: \(path)") }
