@@ -16,6 +16,13 @@ func fail(_ message: String) -> Never {
 
 let arguments = CommandLine.arguments
 
+// `burner create` launches the published agent through LaunchServices with this flag, so the check reads the agent's
+// own Accessibility grant rather than the caller's.
+if arguments.count == 2, arguments[1] == "--check-access" {
+  print(CGPreflightPostEventAccess())
+  exit(0)
+}
+
 // account.sh runs the published agent as the stage account with the owner's input settings on stdin, to write them
 // into its preference files before it logs in.
 if arguments.count == 3, arguments[1] == "--write-inputs" {

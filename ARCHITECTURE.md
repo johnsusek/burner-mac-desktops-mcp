@@ -39,6 +39,7 @@ The Swift package exposes one product, the `BurnerShared` library. The `burner` 
 
 `burner create USER`:
 
+- Refuses unless the published agent has Accessibility, which it checks by opening the agent with `--check-access` through LaunchServices, so the grant read is the agent's own
 - Generates a random 24-character password and stores it in your login keychain (service `burner-vnc`, account `USER`)
 - Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
 - Creates an admin account with `sysadminctl`, sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` group

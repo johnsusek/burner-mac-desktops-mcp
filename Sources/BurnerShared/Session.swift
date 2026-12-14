@@ -40,11 +40,22 @@ extension Burner {
   }
 
   // Without Accessibility, macOS drops every event the agent posts. The grant is stored for the whole Mac, so one
-  // approval covers every stage account.
+  // approval covers every stage account, but an agent keeps reading the grant it started with, so it restarts once.
   static func requireAccessibility(user: String) async throws {
-    let report = try await send("display", user: user, timeout: 5)
-    guard report.output.contains("accessibility (post events): false") else { return }
-    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add /Users/Shared/burner/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
+    let missing = "accessibility (post events): false"
+    guard try await send("display", user: user, timeout: 5).output.contains(missing) else { return }
+    _ = try await send("update", user: user)
+    let deadline = Date().addingTimeInterval(30)
+    var report = try? await send("display", user: user, timeout: 5)
+
+    while report?.ok != true {
+      guard Date() < deadline else { throw BurnerError.refused("\(user)'s agent did not come back after a restart; see ~/Library/Logs/burner-agent.log in that account") }
+      try await Task.sleep(for: .seconds(1))
+      report = try? await send("display", user: user, timeout: 5)
+    }
+
+    guard report?.output.contains(missing) == true else { return }
+    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(sharedRoot)/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
   }
 
   // Has the agent quit every app and log the stage account out, then waits for the agent to go away.

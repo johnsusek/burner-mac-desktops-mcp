@@ -112,7 +112,7 @@ These run in your account and work while the stage account is logged out. Each n
 | Command | Behavior |
 | --- | --- |
 | `users` | Lists stage accounts, one per line, adding `logged in` when the agent answers within 5 seconds |
-| `create USER` | Makes, sets up and logs in a new stage account (sudo in the terminal) |
+| `create USER` | Makes, sets up and logs in a new stage account (sudo in the terminal). Refuses until BurnerAgent has Accessibility |
 | `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in the terminal) |
 | `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
 | `password USER` | Prompts for an existing account's password and stores it in your keychain |

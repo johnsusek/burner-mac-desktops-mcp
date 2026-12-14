@@ -14,6 +14,8 @@ extension Burner {
   public static func create(user: String) async throws -> String {
     try requireTerminal("create \(user)")
     guard getpwnam(user) == nil else { throw BurnerError.refused("\(user) already exists") }
+    // A new account would log in without Do Not Disturb, which takes the agent's key press.
+    guard try await agentHasAccessibility() else { throw BurnerError.refused("turn on BurnerAgent in System Settings > Privacy & Security > Accessibility first (add \(sharedRoot)/BurnerAgent.app if it isn't listed); without it the agent can't click or type in stage accounts") }
     let alphabet = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
     try ScreenSharing.storePassword(user: user, password: String((0..<24).map { _ in alphabet.randomElement()! }))
 
@@ -30,6 +32,24 @@ extension Burner {
     let loggedIn = try await login(user: user)
     try await toggleDoNotDisturb(user: user)
     return "\(loggedIn), turned on Do Not Disturb"
+  }
+
+  // The published agent, opened through LaunchServices so the check reads its own grant rather than this process's.
+  static func agentHasAccessibility() async throws -> Bool {
+    let output = FileManager.default.temporaryDirectory.appendingPathComponent("burner-access-\(UUID().uuidString)")
+
+    defer {
+      do { try FileManager.default.removeItem(at: output) } catch { FileHandle.standardError.write(Data("couldn't remove \(output.path): \(error)\n".utf8)) }
+    }
+
+    let check = Process()
+    check.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    check.arguments = ["-n", "-W", "--stdout", output.path, "\(sharedRoot)/BurnerAgent.app", "--args", "--check-access"]
+    try check.run()
+    try await offThread { check.waitUntilExit() }
+    let answer = String(decoding: try Data(contentsOf: output), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard ["true", "false"].contains(answer) else { throw BurnerError.refused("the Accessibility check printed '\(answer)'") }
+    return answer == "true"
   }
 
   // Installs the agent in an existing account, whose password `burner password` has stored.
