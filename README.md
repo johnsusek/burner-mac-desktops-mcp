@@ -41,7 +41,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 | A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `BURNER_IDENTITY` |
 | Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots, streams and banner dismissal all go through `127.0.0.1:5900` |
 | An admin account you can `sudo` from | Creating, setting up and deleting stage accounts runs `account.sh` as root |
-| A terminal for `create`, `setup`, `delete` and `password` | `sudo` and `security` read your password from it |
+| A terminal for `create`, `setup` and `delete` | `sudo` reads your password from it |
 | `~/.local/bin` on your `PATH` | Where `build.sh` installs the `burner` client |
 | All stage displays at the same scale | Captures refuse mixed-scale display layouts |
 
@@ -68,7 +68,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp
 - Each tool takes an optional `user`; you can leave it out when you have only one stage account.
 - Points are separate number arguments (`x`, `y`, `fromX`...), not `X,Y` strings.
 - `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels, with the pixel-to-point mapping as text. Set `native` on `shot` to capture at the display's own scale.
-- `create`, `setup`, `delete` and `password` only return the `burner` command for you to run in a terminal, since it asks for your password.
+- `create`, `setup` and `delete` only return the `burner` command for you to run in a terminal, since it asks for your password.
 - A failed command returns a tool error with the message the CLI would print.
 
 ## Stage accounts
@@ -79,17 +79,13 @@ burner create bench
 
 `create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes a standard account (an admin one with `--admin`), installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
 
-To use an account you already have, store its password and run setup:
-
-```sh
-burner password bench
-```
+`setup` reinstalls the agent and copies your input settings again:
 
 ```sh
 burner setup bench
 ```
 
-`delete` logs the account out and removes it, its home folder and its keychain item. It refuses accounts that burner didn't set up.
+`delete` logs the account out and removes it, its home folder and its keychain item. `setup` and `delete` refuse accounts that `create` didn't make.
 
 ```sh
 burner delete bench
@@ -114,9 +110,8 @@ These run in your account and work while the stage account is logged out. Each n
 | --- | --- |
 | `users [--status]` | Lists GUI session and agent status for each stage account. Use `--status` for tab-separated output. |
 | `create USER [--admin]` | Makes, sets up and logs in a new stage account (sudo in the terminal). Refuses until BurnerAgent has Accessibility. `--admin` makes an admin account, for apps that install helpers or packages |
-| `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in the terminal) |
+| `setup USER` | Reinstalls the agent and input settings in a stage account, then logs it in (sudo in the terminal) |
 | `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
-| `password USER` | Prompts for an existing account's password and stores it in your keychain |
 
 `USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running burner.
 

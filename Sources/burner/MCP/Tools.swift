@@ -7,7 +7,7 @@ let instructions = """
   Coordinates are global points with a top-left origin. Read them off a `shot`, which reports how its pixels map to points.
   If a tool finds no agent, call `login`.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead.
-  `create`, `setup`, `delete` and `password` only return a command for the person to run in a terminal, because it asks them for a password.
+  `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password.
   """
 
 let number: Value = ["type": "number"]
@@ -69,9 +69,8 @@ let tools: [ToolDefinition] = [
     return [reply(report.isEmpty ? "no stage accounts" : report)]
   },
   account("create", "Returns the terminal command that makes, sets up and logs in a new stage account.", ["admin": ["type": "boolean", "default": false, "description": "Make an admin account, for apps that install helpers or packages."]]),
-  account("setup", "Returns the terminal command that installs the agent in an existing account whose password is stored."),
+  account("setup", "Returns the terminal command that reinstalls the agent and input settings in a stage account."),
   account("delete", "Returns the terminal command that logs a stage account out and deletes it with its home folder."),
-  account("password", "Returns the terminal command that stores an existing account's password in this account's keychain."),
   stageTool("login", "Logs the stage account in over Screen Sharing and waits for its agent.") { _, user in
     [reply(try await Burner.login(user: user))]
   },

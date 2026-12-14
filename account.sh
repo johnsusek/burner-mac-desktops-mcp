@@ -7,6 +7,8 @@ set -euo pipefail
 SHARED=/Users/Shared/burner
 OWNER_FILES=$SHARED/owner-files
 LABEL=net.johnsolo.burner.agent
+# Every account `create` makes joins this group, and setup and delete refuse accounts outside it.
+GROUP=burnerstage
 ACTION=${1:-}
 NAME=${2:-}
 ADMIN=${3:-}
@@ -38,6 +40,7 @@ rollback() {
   set +e
   echo "removing the half-made $NAME"
   dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing >/dev/null 2>&1
+  dseditgroup -o edit -d "$NAME" -t user "$GROUP" >/dev/null 2>&1
   sysadminctl -deleteUser "$NAME"
   rm -rf "${SHARED:?}/$NAME"
 }
@@ -52,6 +55,8 @@ create() {
   printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
   createhomedir -c -u "$NAME" >/dev/null
   dseditgroup -o edit -a "$NAME" -t user com.apple.access_screensharing
+  dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Burner stage accounts" "$GROUP"
+  dseditgroup -o edit -a "$NAME" -t user "$GROUP"
 
   # The keys a new account on macOS 27.2.1 holds once someone has clicked through Setup Assistant.
   version=$(sw_vers -productVersion)
@@ -85,6 +90,7 @@ create() {
 # only that account can write, and copies the owner's input settings in. A logged-in account gets the new agent at once.
 # Everything in the account's home runs as the account, so a link it planted there can't aim a root write elsewhere.
 setup() {
+  dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a stage account (not in $GROUP)"; exit 1; }
   local uid home plist uuid saver hotkeys
   uid=$(id -u "$NAME")
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
@@ -145,9 +151,9 @@ EOF
   echo "set up $NAME for uid $OWNER"
 }
 
-# Only accounts this script set up, and only while logged out, so no session loses its work.
+# Only accounts `create` made, and only while logged out, so no session loses its work.
 delete() {
-  [ -d "$SHARED/$NAME" ] || { echo "$NAME is not a stage account (no $SHARED/$NAME)"; exit 1; }
+  dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a stage account (not in $GROUP)"; exit 1; }
   local uid
   uid=$(id -u "$NAME")
 
@@ -158,6 +164,7 @@ delete() {
 
   ! launchctl print "gui/$uid" >/dev/null 2>&1 || { echo "$NAME is still logged in; run burner --user $NAME logout first"; exit 1; }
   dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing
+  dseditgroup -o edit -d "$NAME" -t user "$GROUP"
   sysadminctl -deleteUser "$NAME"
   rm -rf "${SHARED:?}/$NAME"
 }

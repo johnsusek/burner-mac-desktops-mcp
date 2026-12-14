@@ -7,10 +7,9 @@ let usage = """
   --user picks the stage account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
     users [--status]               list GUI session and agent status for each stage account
-    create USER                    make a stage account, set it up and log it in (sudo asks in this terminal)
-    setup USER                     install the agent in an existing account (sudo asks in this terminal)
+    create USER [--admin]          make a stage account, set it up and log it in (sudo asks in this terminal)
+    setup USER                     reinstall the agent and input settings in a stage account (sudo asks in this terminal)
     delete USER                    log a stage account out and delete it with its home folder (sudo asks in this terminal)
-    password USER                  store an existing account's password in this account's keychain
     display                        stage user, Accessibility grant and displays
     shot [x,y,w,h] [--1x] [--out FILE]
                                    capture the stage screen (or a region in points on one display) at the
@@ -69,7 +68,7 @@ if command == "mcp" {
 }
 
 // Account commands name their account; they run as this account and work while the stage account is logged out.
-if ["users", "create", "setup", "delete", "password"].contains(command) {
+if ["users", "create", "setup", "delete"].contains(command) {
   let admin = command == "create" && args.last == "--admin"
   if admin { args.removeLast() }
   guard command == "users" ? (args.isEmpty || args == ["--status"]) : args.count == 1 else { fail(command == "users" ? "usage: users [--status]" : command == "create" ? "usage: create USER [--admin]" : "usage: \(command) USER") }
@@ -81,8 +80,7 @@ if ["users", "create", "setup", "delete", "password"].contains(command) {
       if !report.isEmpty { print(report) }
     case "create": print(try await Burner.create(user: args[0], admin: admin))
     case "setup": print(try await Burner.setup(user: args[0]))
-    case "delete": print(try await Burner.delete(user: args[0]))
-    default: try ScreenSharing.storePassword(user: args[0])
+    default: print(try await Burner.delete(user: args[0]))
     }
   } catch {
     fail("\(error)")

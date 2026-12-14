@@ -52,7 +52,7 @@ extension Burner {
     return answer == "true"
   }
 
-  // Installs the agent in an existing account, whose password `burner password` has stored.
+  // Reinstalls the agent and input settings in an account `create` made.
   public static func setup(user: String) async throws -> String {
     try requireTerminal("setup \(user)")
     _ = try ScreenSharing.password(user: user)
@@ -108,11 +108,11 @@ extension Burner {
 
   // Process starts its child in a process group of its own, which the terminal treats as background, so a password
   // prompt there echoes what is typed and can't read it. posix_spawn keeps the child in this foreground group.
-  static func runInTerminal(_ path: String, _ arguments: [String], stdin: String? = nil) throws -> Int32 {
+  static func runInTerminal(_ path: String, _ arguments: [String], stdin: String) throws -> Int32 {
     var actions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&actions)
     defer { posix_spawn_file_actions_destroy(&actions) }
-    if let stdin { posix_spawn_file_actions_addopen(&actions, 0, stdin, O_RDONLY, 0) }
+    posix_spawn_file_actions_addopen(&actions, 0, stdin, O_RDONLY, 0)
     let argv = ([path] + arguments).map { strdup($0) } + [nil]
     defer { argv.forEach { free($0) } }
     var pid: pid_t = 0
@@ -123,7 +123,7 @@ extension Burner {
     return status & 0x7f == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
   }
 
-  // sudo and security read passwords from the controlling terminal, which an MCP server or an agent's shell lacks.
+  // sudo reads its password from the controlling terminal, which an MCP server or an agent's shell lacks.
   public static func requireTerminal(_ command: String) throws {
     let terminal = Darwin.open("/dev/tty", O_RDWR)
     guard terminal >= 0 else { throw BurnerError.refused("`burner \(command)` asks for a password, so run it in a terminal") }

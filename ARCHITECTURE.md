@@ -39,7 +39,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 - Refuses unless the published agent has Accessibility, which it checks by opening the agent with `--check-access` through LaunchServices, so the grant read is the agent's own
 - Generates a random 24-character password and stores it in your login keychain (service `burner-vnc`, account `USER`)
 - Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
-- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` group
+- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burnerstage` groups, creating `burnerstage` if needed
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` so the first login skips Setup Assistant
 - Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on
 - Removes the keychain item again if `account.sh` fails
@@ -55,7 +55,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | Do Not Disturb shortcut | Binds symbolic hotkey 175 to ctrl-option-cmd-D |
 | Input settings | Copies your keyboard, mouse and trackpad preferences into the account's preference files |
 
-`burner delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing group, runs `sysadminctl -deleteUser`, and removes its shared folder. The client deletes the keychain item last.
+`burner delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing and `burnerstage` groups, runs `sysadminctl -deleteUser`, and removes its shared folder. The client deletes the keychain item last.
 
 ## MCP server
 
@@ -64,7 +64,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | Tools | Arguments |
 | --- | --- |
 | `users` | none |
-| `create`, `setup`, `delete`, `password` | `user` (required), and `admin` for `create`. Returns `burner <tool> <user>` for a terminal |
+| `create`, `setup`, `delete` | `user` (required), and `admin` for `create`. Returns `burner <tool> <user>` for a terminal |
 | `login`, `logout`, `update`, `display`, `dismiss` | none |
 | `shot` | `x`, `y`, `width`, `height` (all or none), `native` |
 | `stream` | `count` 1 to 20, default 4 |
@@ -163,7 +163,7 @@ for try await jpeg in Burner.stream(user: "bench", scale: 1, fps: 4) {
 
 | API | Notes |
 | --- | --- |
-| `storePassword(user:, password: = nil)` | Without a password, `security` prompts on the terminal; with one, it goes to `security -i` on stdin |
+| `storePassword(user:, password:)` | Sends the password to `security -i` on stdin |
 | `password(user:)` | Reads the stored password |
 | `forgetPassword(user:)` | Deletes the keychain item |
 | `attach(user:, password:)` | Returns a `Viewer` attached to the user's session, logging the user in if needed (can take up to a minute) |
@@ -219,7 +219,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - `account.sh setup` does everything inside the stage account's home as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
 - A `create` that fails after the account exists deletes the account again.
 - `--user` and the MCP `user` argument must name an existing stage account.
-- `delete` refuses accounts without a burner folder, and refuses if the session is still running 15 seconds after logout.
+- `setup` and `delete` refuse accounts outside the `burnerstage` group, which only `create` adds to. `delete` also refuses if the session is still running 15 seconds after logout.
 - Stage accounts are in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
 - `run` executes any shell command as the stage user, and the agent holds that session's Accessibility permission.
 
@@ -253,8 +253,8 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `the agent closed the connection without an answer (wrong uid? ...)` | The agent serves a different uid; check its log |
 | `pick a stage account with --user: ...` | More than one stage account exists |
 | `connect to Screen Sharing on 127.0.0.1:5900: ...` | Turn on Screen Sharing in System Settings > General > Sharing |
-| `Screen Sharing refused the password for USER` | Store it again with `burner password USER` |
-| `no keychain item burner-vnc for USER` | Run `burner password USER` |
+| `Screen Sharing refused the password for USER` | The stored password no longer matches the account; delete the account and create it again |
+| `no keychain item burner-vnc for USER` | The account's password is gone from your keychain; delete the account and create it again |
 | `... is not on any display; coordinates are points, not screenshot pixels` | Convert screenshot pixels with the mapping `shot` prints |
 | `displays at different scales aren't supported` | Captures need every display at one scale |
 | `Setup Assistant is waiting in that session` | The LaunchAgent won't start until Setup Assistant is done |
