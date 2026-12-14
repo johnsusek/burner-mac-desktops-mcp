@@ -4,12 +4,16 @@ import CoreGraphics
 import MCP
 
 let instructions = """
-  Drives stage accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen.
+  Drives stage accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen. Use them for screenshots, recordings and UI checks instead of `screencapture`, computer use or posting events in the person's session.
   Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `place` and `display` use global points, for arranging windows.
   `batch` runs several tools in order in one call.
   If a tool finds no agent, call `login`.
-  Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead.
-  `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password.
+  Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead. AppleScript that stays in-process, such as `set the clipboard to`, is fine.
+  `run` runs zsh as the stage user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
+  A stage account can read the person's files but not write them. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
+  To switch Light or Dark, `open` x-apple.systempreferences:com.apple.Appearance-Settings.extension, click Light or Dark, confirm with `defaults read -g AppleInterfaceStyle` (missing means Light), and quit System Settings with a scoped `pkill`. Leave other system settings, like the wallpaper, to the person.
+  Shots taken while the person's screen is locked show the lock screen.
+  `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password. Show it in a code block, and ask before suggesting `create` or `delete`.
   """
 
 let number: Value = ["type": "number"]
