@@ -1,11 +1,11 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import BurnerShared
+import BurnerCore
 
 // Runs in the stage account's GUI session (started by its LaunchAgent) and serves the single uid given by
-// --allow-uid. Each connection gets a thread and commands run one at a time. Everything it runs belongs to that GUI
-// session and uses this app's Accessibility grant.
+// --allow-uid. Connections are read independently. One executor runs commands in the GUI session with this app's
+// Accessibility grant.
 
 func log(_ message: String) { FileHandle.standardError.write(Data("\(Date()) \(message)\n".utf8)) }
 
@@ -44,26 +44,33 @@ chmod(listenPath, 0o666)
 guard listen(listener, 8) == 0 else { fail("listen: \(errnoText())") }
 log("listening on \(listenPath) for uid \(allowedUID)")
 
-func serve(_ connection: Int32) {
+let executor = CommandExecutor()
+
+@Sendable func respond(_ response: Response, on connection: Int32) {
   defer { close(connection) }
+  writeAll(connection, (try? JSONEncoder().encode(response)) ?? Data())
+}
+
+func serve(_ connection: Int32) {
   var peerUID: uid_t = 0
   var peerGID: gid_t = 0
 
   guard getpeereid(connection, &peerUID, &peerGID) == 0, peerUID == allowedUID else {
+    close(connection)
     log("refused a connection from uid \(peerUID)")
     return
   }
 
   guard let request = try? JSONDecoder().decode(Request.self, from: readAll(connection)) else {
-    writeAll(connection, (try? JSONEncoder().encode(Response(ok: false, output: "unreadable request"))) ?? Data())
+    respond(Response(ok: false, output: "unreadable request"), on: connection)
     return
   }
 
-  let response = commandLock.withLock { handle(request) }
-  writeAll(connection, (try? JSONEncoder().encode(response)) ?? Data())
+  Task.detached {
+    let response = await executor.execute(request)
+    DispatchQueue.global().async { respond(response, on: connection) }
+  }
 }
-
-let commandLock = NSLock()
 
 Thread.detachNewThread {
   while true {

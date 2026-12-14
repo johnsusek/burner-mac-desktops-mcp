@@ -7,9 +7,10 @@ let package = Package(
   products: [.library(name: "BurnerShared", targets: ["BurnerShared"])],
   dependencies: [.package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1")],
   targets: [
-    .target(name: "BurnerShared"),
-    .executableTarget(name: "BurnerAgent", dependencies: ["BurnerShared"]),
-    .executableTarget(name: "burner", dependencies: ["BurnerShared", .product(name: "MCP", package: "swift-sdk")]),
+    .target(name: "BurnerCore"),
+    .target(name: "BurnerShared", dependencies: ["BurnerCore"]),
+    .executableTarget(name: "BurnerAgent", dependencies: ["BurnerCore"]),
+    .executableTarget(name: "burner", dependencies: ["BurnerCore", "BurnerShared", .product(name: "MCP", package: "swift-sdk")]),
   ],
   swiftLanguageModes: [.v5]
 )

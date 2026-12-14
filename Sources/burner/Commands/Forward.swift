@@ -12,12 +12,19 @@ func stageUser(_ named: String?) throws -> String {
   return users[0]
 }
 
-func usersReport() async -> String {
+func usersReport(machineReadable: Bool = false) async -> String {
   var lines: [String] = []
 
   for user in Burner.users() {
-    let loggedIn = (try? await Burner.send("display", user: user, timeout: 5))?.ok == true
-    lines.append("\(user)\(loggedIn ? " logged in" : "")")
+    async let sessionPresent = Burner.hasGUISession(user: user)
+    async let agentReady = Burner.isAgentReady(user: user)
+    let (present, ready) = await (sessionPresent, agentReady)
+
+    if machineReadable {
+      lines.append("\(user)\t\(present ? "present" : "absent")\t\(ready ? "ready" : "unavailable")")
+    } else {
+      lines.append("\(user): \(present ? "logged in" : "logged out"), agent \(ready ? "ready" : "unavailable")")
+    }
   }
 
   return lines.joined(separator: "\n")

@@ -17,23 +17,20 @@ burner --- JSON over a Unix socket ----> BurnerAgent (LaunchAgent, Accessibility
 | --- | --- | --- |
 | `burner` (`Sources/burner`) | Your account | CLI and, as `burner mcp`, a stdio MCP server. Handles account, session and capture commands itself and forwards the rest to the agent |
 | `BurnerAgent` (`Sources/BurnerAgent`) | Each stage account, in its GUI session | Background app (`LSUIElement`). Serves one uid on a Unix socket and runs input, app, window and shell commands |
-| `BurnerShared` (`Sources/BurnerShared`) | Linked into both programs and other Swift apps | Wire types, client, account management, Screen Sharing client, captures, input settings |
+| `BurnerCore` (`Sources/BurnerCore`) | Linked into both programs | Socket protocol, coordinates, command limits and input settings |
+| `BurnerShared` (`Sources/BurnerShared`) | Linked into the client and other Swift apps | Socket client, account management, Screen Sharing and captures |
 | `account.sh` | Root, through sudo | Root half of `create`, `setup` and `delete` |
-| `build.sh` | Your account | Builds, signs, installs and publishes, then updates running agents |
+| `build.sh` | Your account | Installs the client and deploys changed agent builds |
 
 The Swift package exposes one product, the `BurnerShared` library. The `burner` and `BurnerAgent` executables are package targets.
 
 ## Build
 
-`build.sh` does the following, in order:
+`build.sh` runs `swift build -c release`, signs the client and installs it at `~/.local/bin/burner`. It uses `$BURNER_IDENTITY` or the first Developer ID Application identity in the keychain. It also copies `account.sh` to `/Users/Shared/burner` when the script changes.
 
-1. `swift build -c release`
-2. Wraps the `BurnerAgent` binary and `Agent/Info.plist` into `.build/BurnerAgent.app`
-3. Signs the app and the `burner` binary (`codesign --options runtime`) with `$BURNER_IDENTITY`, or the first Developer ID Application identity that `security find-identity` lists
-4. Copies the client to `~/.local/bin/burner`
-5. Publishes `BurnerAgent.app` and `account.sh` to `/Users/Shared/burner` (and makes `/Users/Shared/burner/drop`)
-6. For every logged-in stage account: runs `burner --user USER update`, waits 2 seconds, and checks that the new agent answers `display`
-7. For logged-out stage accounts, prints a reminder to run `burner --user USER update` after their next login
+The script compares the agent executable, `Agent/Info.plist` and signing identity with the last deployment. If any changed, it signs and publishes `BurnerAgent.app`. It updates each responsive agent and checks for an answer after the restart. For accounts with an unavailable agent, the script prints the manual update command.
+
+`burner users --status` writes three tab-separated fields per account. The fields are the short account name, GUI session (`present` or `absent`) and agent status (`ready` or `unavailable`).
 
 ## Account setup
 

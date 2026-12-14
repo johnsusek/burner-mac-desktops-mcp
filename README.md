@@ -111,7 +111,7 @@ These run in your account and work while the stage account is logged out. Each n
 
 | Command | Behavior |
 | --- | --- |
-| `users` | Lists stage accounts, one per line, adding `logged in` when the agent answers within 5 seconds |
+| `users [--status]` | Lists GUI session and agent status for each stage account. Use `--status` for tab-separated output. |
 | `create USER` | Makes, sets up and logs in a new stage account (sudo in the terminal) |
 | `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in the terminal) |
 | `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
@@ -123,7 +123,7 @@ These run in your account and work while the stage account is logged out. Each n
 
 | Command | Behavior |
 | --- | --- |
-| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then waits 5 s and swipes away notices. Prints `already logged in` if the agent already answers |
+| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then waits 5 s and swipes away notices. If the GUI session already exists, waits for its agent and prints `already logged in` |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the agent to go away |
 | `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
 | `display` | Prints the stage user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |

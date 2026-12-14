@@ -29,19 +29,33 @@ extension Burner {
   // Captures the main display, or a region in points that fits on one display, at `scale` pixels per point, or at the
   // display's own scale when it is nil. Also returns how the PNG's pixels map back to the points that pointer commands take.
   public static func shot(user: String, region: CGRect? = nil, scale: Double? = nil) async throws -> (png: Data, mapping: String) {
-    let all = try await displays(user: user)
-    guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
-    if let region, !all.contains(where: { $0.frame.contains(region) }) { throw BurnerError.refused("region \(region) does not fit on one display") }
-    let area = region ?? main.frame
+    try await captureShot(user: user, region: region, scale: scale, maximumEdge: nil)
+  }
+
+  package static func captureShot(user: String, region: CGRect?, scale: Double? = nil, maximumEdge: Int?) async throws -> (png: Data, mapping: String) {
+    let (area, displays) = try await captureLayout(user, region: region)
+    let scale = outputScale(area, scale, maximumEdge: maximumEdge)
     let password = try ScreenSharing.password(user: user)
 
     return try await offThread {
       let viewer = try ScreenSharing.attach(user: user, password: password)
-      let layout = try framebufferLayout(viewer, all)
+      let layout = try framebufferLayout(viewer, displays)
       var image = try captureArea(viewer, area, layout).image
       if let scale { image = resized(image, width: Int((area.width * scale).rounded()), height: Int((area.height * scale).rounded())) }
       return (try encode(image, as: "public.png"), mapping(area.origin, scale ?? layout.scale))
     }
+  }
+
+  private static func captureLayout(_ user: String, region: CGRect? = nil) async throws -> (area: CGRect, displays: [Display]) {
+    let all = try await displays(user: user)
+    guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
+    if let region, !all.contains(where: { $0.frame.contains(region) }) { throw BurnerError.refused("region \(region) does not fit on one display") }
+    return (region ?? main.frame, all)
+  }
+
+  private static func outputScale(_ area: CGRect, _ scale: Double?, maximumEdge: Int?) -> Double? {
+    guard let maximumEdge else { return scale }
+    return min(scale ?? 1, Double(maximumEdge) / max(area.width, area.height))
   }
 
   public static func mapping(_ origin: CGPoint, _ scale: Double) -> String {
@@ -51,19 +65,30 @@ extension Burner {
   // JPEG frames of the main display at `scale` pixels per point, about `fps` a second, until the caller stops iterating.
   // Frames keep coming while the screen is unchanged; only changed areas are fetched after the first.
   public static func stream(user: String, scale: Double = 1, fps: Int = 4) -> AsyncThrowingStream<Data, Error> {
+    streamFrames(user: user, scale: scale, fps: fps) { jpeg, _ in jpeg }
+  }
+
+  package static func mappedStream(user: String, maximumEdge: Int) -> AsyncThrowingStream<(jpeg: Data, mapping: String), Error> {
+    streamFrames(user: user, scale: 1, fps: 4, maximumEdge: maximumEdge) { ($0, $1) }
+  }
+
+  private static func streamFrames<Frame>(user: String, scale: Double, fps: Int, maximumEdge: Int? = nil, frame: @escaping (Data, String) -> Frame) -> AsyncThrowingStream<Frame, Error> {
     AsyncThrowingStream { continuation in
       let stopped = OSAllocatedUnfairLock(initialState: false)
       continuation.onTermination = { _ in stopped.withLock { $0 = true } }
 
       Task {
         do {
-          let all = try await displays(user: user)
-          guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
+          let (area, displays) = try await captureLayout(user)
+          let outputScale = outputScale(area, scale, maximumEdge: maximumEdge) ?? scale
+          let mapping = mapping(area.origin, outputScale)
+          let width = Int((area.width * outputScale).rounded())
+          let height = Int((area.height * outputScale).rounded())
           let password = try ScreenSharing.password(user: user)
 
           try await offThread {
             let viewer = try ScreenSharing.attach(user: user, password: password)
-            var canvas = try captureArea(viewer, main.frame, try framebufferLayout(viewer, all))
+            var canvas = try captureArea(viewer, area, try framebufferLayout(viewer, displays))
             let interval = 1 / Double(fps)
             var waiting = false
 
@@ -77,8 +102,8 @@ extension Burner {
 
               if viewer.readable(within: interval), try viewer.applyUpdate(&canvas) != nil { waiting = false }
 
-              let frame = resized(canvas.image, width: Int((main.frame.width * scale).rounded()), height: Int((main.frame.height * scale).rounded()))
-              continuation.yield(try encode(frame, as: "public.jpeg", quality: 0.6))
+              let image = resized(canvas.image, width: width, height: height)
+              continuation.yield(frame(try encode(image, as: "public.jpeg", quality: 0.6), mapping))
               let rest = interval - Date().timeIntervalSince(started)
               if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
             }
