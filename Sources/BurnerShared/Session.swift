@@ -102,23 +102,19 @@ extension Burner {
     throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(ownerFiles)/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
   }
 
-  // Has the agent quit every app and log the stage account out, then waits for the agent to go away.
+  // Has the agent quit every app and log the stage account out, then waits for its loginwindow to go away, which
+  // outlives the agent by a few seconds; a login before then would find the dying session and wait on it.
   public static func logout(user: String, timeout: TimeInterval = 60) async throws -> String {
     let response = try await send("logout", user: user)
     guard response.ok else { throw BurnerError.refused(response.output) }
     let deadline = Date().addingTimeInterval(timeout)
 
     while Date() < deadline {
-      do {
-        _ = try await send("display", user: user, timeout: 2)
-      } catch BurnerError.noAgent {
-        return response.output
-      } catch {}
-
-      try await Task.sleep(for: .seconds(1))
+      if await !hasGUISession(user: user) { return response.output }
+      try await Task.sleep(for: .milliseconds(250))
     }
 
-    throw BurnerError.refused("\(response.output)\nthe agent was still running \(Int(timeout)) seconds later; see ~/Library/Logs/burner-agent.log in the stage account")
+    throw BurnerError.refused("\(response.output)\nthe session was still there \(Int(timeout)) seconds later; see ~/Library/Logs/burner-agent.log in the stage account")
   }
 
   static func offThread<Value>(_ body: @escaping () throws -> Value) async throws -> Value {
