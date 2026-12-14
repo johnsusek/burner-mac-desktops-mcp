@@ -53,19 +53,20 @@ create() {
 
 # Installs the agent and the LaunchAgent that starts it at every login, and the account's socket folder, which
 # only that account can write, and copies the owner's input settings in. A logged-in account gets the new agent at once.
+# Everything in the account's home runs as the account, so a link it planted there can't aim a root write elsewhere.
 setup() {
-  local uid home plist
+  local uid home plist uuid saver hotkeys
   uid=$(id -u "$NAME")
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
   plist="$home/Library/LaunchAgents/$LABEL.plist"
   install -d -o "$NAME" -g staff -m 755 "$SHARED/$NAME"
-  install -d -o "$NAME" -g staff "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs"
   launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
-  rm -rf "$home/Applications/StagehandAgent.app"
-  ditto "$SHARED/StagehandAgent.app" "$home/Applications/StagehandAgent.app"
-  chown -R "$NAME:staff" "$home/Applications/StagehandAgent.app"
+  cd /
+  sudo -u "$NAME" mkdir -p "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs" "$home/Library/Preferences/ByHost"
+  sudo -u "$NAME" rm -rf "$home/Applications/StagehandAgent.app"
+  sudo -u "$NAME" ditto "$SHARED/StagehandAgent.app" "$home/Applications/StagehandAgent.app"
 
-  cat > "$plist" <<EOF
+  sudo -u "$NAME" tee "$plist" >/dev/null <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -92,25 +93,22 @@ setup() {
 </plist>
 EOF
 
-  chown "$NAME:staff" "$plist"
-
   # A stage session that starts its screen saver locks, and nobody is there to unlock it.
-  local uuid saver hotkeys
   uuid=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/ { print $4 }')
-  saver="$home/Library/Preferences/ByHost/com.apple.screensaver.$uuid"
-  install -d -o "$NAME" -g staff "$home/Library/Preferences/ByHost"
-  defaults write "$saver" idleTime -int 0
-  chown "$NAME:staff" "$saver.plist"
+  saver="$home/Library/Preferences/ByHost/com.apple.screensaver.$uuid.plist"
+  sudo -u "$NAME" test -e "$saver" || sudo -u "$NAME" plutil -create binary1 "$saver"
+  sudo -u "$NAME" plutil -replace idleTime -integer 0 "$saver"
 
   # Do Not Disturb has no setting a script can write, only a shortcut (hotkey 175), bound here to ctrl-option-cmd-D,
   # which `stagehand create` presses once.
-  hotkeys="$home/Library/Preferences/com.apple.symbolichotkeys"
-  defaults write "$hotkeys" AppleSymbolicHotKeys -dict-add 175 '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>100</integer><integer>2</integer><integer>1835008</integer></array><key>type</key><string>standard</string></dict></dict>'
-  chown "$NAME:staff" "$hotkeys.plist"
+  hotkeys="$home/Library/Preferences/com.apple.symbolichotkeys.plist"
+  sudo -u "$NAME" test -e "$hotkeys" || sudo -u "$NAME" plutil -create binary1 "$hotkeys"
+  sudo -u "$NAME" plutil -extract AppleSymbolicHotKeys raw "$hotkeys" >/dev/null 2>&1 || sudo -u "$NAME" plutil -insert AppleSymbolicHotKeys -dictionary "$hotkeys"
+  sudo -u "$NAME" plutil -replace AppleSymbolicHotKeys.175 -xml '<dict><key>enabled</key><true/><key>value</key><dict><key>parameters</key><array><integer>100</integer><integer>2</integer><integer>1835008</integer></array><key>type</key><string>standard</string></dict></dict>' "$hotkeys"
 
   # Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings
   # to them when it starts, so the account gets the owner's settings (on stdin) before it logs in.
-  "$SHARED/StagehandAgent.app/Contents/MacOS/StagehandAgent" --write-inputs "$home" "$NAME"
+  sudo -u "$NAME" "$SHARED/StagehandAgent.app/Contents/MacOS/StagehandAgent" --write-inputs "$home"
 
   if launchctl print "gui/$uid" >/dev/null 2>&1; then launchctl bootstrap "gui/$uid" "$plist"; fi
   echo "set up $NAME for uid $OWNER"

@@ -52,10 +52,9 @@ public enum InputSettings {
     }
   }
 
-  // Writes a snapshot straight into a logged-out account's preference files, which account.sh does as root before
-  // the account's first login, when no cfprefsd of that account is running to go through.
-  public static func write(_ snapshot: Data, home: String, owner: String) throws {
-    guard let account = getpwnam(owner) else { throw StagehandError.refused("no account \(owner)") }
+  // Writes a snapshot straight into a logged-out account's preference files, which account.sh does as that account
+  // before its first login, when no cfprefsd of that account is running to go through.
+  public static func write(_ snapshot: Data, home: String) throws {
     let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
     defer { IOObjectRelease(entry) }
     guard let uuid = IORegistryEntryCreateCFProperty(entry, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String else { throw StagehandError.refused("could not read this Mac's hardware UUID") }
@@ -67,9 +66,8 @@ public enum InputSettings {
         let existing = (try? PropertyListSerialization.propertyList(from: Data(contentsOf: URL(fileURLWithPath: path)), format: nil)) as? [String: Any] ?? [:]
         let merged = existing.filter { !isInput($0.key, in: domain) }.merging(values) { $1 }
         let folder = (path as NSString).deletingLastPathComponent
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.ownerAccountID: account.pointee.pw_uid, .groupOwnerAccountID: account.pointee.pw_gid])
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try PropertyListSerialization.data(fromPropertyList: merged, format: .binary, options: 0).write(to: URL(fileURLWithPath: path))
-        guard chown(path, account.pointee.pw_uid, account.pointee.pw_gid) == 0 else { throw StagehandError.refused("chown \(path): \(errnoText())") }
       }
     }
   }

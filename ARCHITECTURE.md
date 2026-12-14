@@ -117,7 +117,7 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 | Global-domain keys starting with `com.apple.keyboard.`, `com.apple.mouse.`, `com.apple.trackpad.`, `com.apple.scrollwheel.`, `com.apple.swipescrolldirection`, `KeyRepeat`, `InitialKeyRepeat` | Any host and current host |
 | All of `com.apple.AppleMultitouchTrackpad`, `com.apple.driver.AppleBluetoothMultitouch.trackpad`, `com.apple.AppleMultitouchMouse`, `com.apple.driver.AppleBluetoothMultitouch.mouse` | Any host and current host |
 
-- Logged-out accounts: `account.sh` runs the agent as root with `--write-inputs HOME USER` to write the preference files directly.
+- Logged-out accounts: `account.sh` runs the agent as the stage account with `--write-inputs HOME` to write the preference files directly.
 - Logged-in accounts: the agent's `inputs` command applies them through `cfprefsd`.
 - The digest of each account's last copy is kept in your `net.johnsolo.stagehand` defaults under `inputs.<user>`.
 - Before every agent command except `update`, the client compares a SHA-256 of your current settings with that digest and sends them again if they differ.
@@ -215,6 +215,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 - Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
+- `account.sh setup` does everything inside the stage account's home as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
 - `delete` refuses accounts without a stagehand folder, and refuses if the session is still running 15 seconds after logout.
 - Stage accounts are admin accounts in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
 - `run` executes any shell command as the stage user, and the agent holds that session's Accessibility permission.

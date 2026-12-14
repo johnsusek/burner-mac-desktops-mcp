@@ -16,11 +16,11 @@ func fail(_ message: String) -> Never {
 
 let arguments = CommandLine.arguments
 
-// account.sh runs the published agent as root with the owner's input settings on stdin, to write them into a stage
-// account's preference files before it logs in.
-if arguments.count == 4, arguments[1] == "--write-inputs" {
+// account.sh runs the published agent as the stage account with the owner's input settings on stdin, to write them
+// into its preference files before it logs in.
+if arguments.count == 3, arguments[1] == "--write-inputs" {
   do {
-    try InputSettings.write(FileHandle.standardInput.readDataToEndOfFile(), home: arguments[2], owner: arguments[3])
+    try InputSettings.write(FileHandle.standardInput.readDataToEndOfFile(), home: arguments[2])
   } catch {
     fail("\(error)")
   }
