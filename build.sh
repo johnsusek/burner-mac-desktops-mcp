@@ -19,6 +19,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN/BurnerAgent" "$APP/Contents/MacOS/"
 cp "$DIR/Agent/Info.plist" "$APP/Contents/"
+mkdir -p "$APP/Contents/Resources"
+xcrun actool "$DIR/Agent/AppIcon.icon" --compile "$APP/Contents/Resources" --app-icon AppIcon --platform macosx --target-device mac --minimum-deployment-target 15.0 --output-partial-info-plist /dev/null >/dev/null
 codesign --force --options runtime --sign "$IDENTITY" "$APP"
 codesign --force --options runtime --sign "$IDENTITY" "$BIN/burner"
 

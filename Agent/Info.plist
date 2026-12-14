@@ -6,6 +6,10 @@
   <string>net.johnsolo.burner.agent</string>
   <key>CFBundleName</key>
   <string>BurnerAgent</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
   <key>CFBundleExecutable</key>
   <string>BurnerAgent</string>
   <key>CFBundlePackageType</key>
