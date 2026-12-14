@@ -139,7 +139,6 @@ delete() {
   dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing
   sysadminctl -deleteUser "$NAME"
   rm -rf "${SHARED:?}/$NAME"
-  echo "deleted $NAME"
 }
 
 case $ACTION in
