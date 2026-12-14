@@ -52,7 +52,8 @@ create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
   local password version build home prefs key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
-  sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin}
+  # The password goes in through dscl below, so it never shows in ps; sysadminctl warns that such an account can't unlock FileVault.
+  sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin} 2>&1 | { grep -v "No clear text password" || true; }
   trap rollback EXIT
   printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
   createhomedir -c -u "$NAME" >/dev/null
