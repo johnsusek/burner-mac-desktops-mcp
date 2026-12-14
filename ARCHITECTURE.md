@@ -225,7 +225,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 - Captures come over Screen Sharing from your account, so the agent needs no Screen Recording permission. Screenshots stay in your account and are never written to the shared folder.
 - `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer) under strict validation. Anything else would lose the Accessibility grant or be someone else's code.
-- `install` stages the bundle in `/Users/Shared/stagehand/drop`, which every local account can read, and removes it once the agent has its own copy. The agent standardizes the path so `Foo.app/Contents/..` can't name `~/Applications` itself.
+- `install` stages the bundle in `/Users/Shared/stagehand/drop`, which every local account can read, and removes it once the agent has its own copy or the command fails. The agent standardizes the path so `Foo.app/Contents/..` can't name `~/Applications` itself.
 
 ## Files and paths
 

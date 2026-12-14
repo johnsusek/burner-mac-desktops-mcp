@@ -26,12 +26,12 @@ func usersReport() async -> String {
 func forward(_ command: String, _ args: [String], user: String) async throws -> String {
   var args = args
   if command == "install" { args = [try publish(app: args[0])] }
+  // Every local account can read the shared folder, so the app's copy goes once the agent has its own, or the command fails.
+  defer { if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) } }
   // A device that reconnects makes every session write its input settings again, so the stage copy stays current.
   // An agent too old to take them gets them on the first command after its update.
   if command != "update" { try await Stagehand.syncInputs(user: user) }
   let response = try await Stagehand.send(command, args, user: user)
-  // Every local account can read the shared folder, so the app's copy goes once the agent has its own.
-  if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) }
   guard response.ok else { throw StagehandError.refused(response.output) }
   return response.output.hasSuffix("\n") ? String(response.output.dropLast()) : response.output
 }
@@ -48,6 +48,7 @@ func publish(app path: String) throws -> String {
     try? FileManager.default.removeItem(at: destination)
     try FileManager.default.copyItem(at: source, to: destination)
   } catch {
+    try? FileManager.default.removeItem(at: destination)
     throw StagehandError.refused("could not copy \(path) to \(drop.path): \(error.localizedDescription)")
   }
 
