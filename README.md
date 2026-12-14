@@ -7,7 +7,7 @@
 </p>
 <p align="center"><b>Create macOS user accounts and control their real logged-in desktop sessions</b></p>
 
-Drive other macOS user accounts on your system: take screenshots, stream frames, click, type, open apps and run shell commands in their GUI sessions.
+Drive other macOS user accounts on your system: take screenshots, stream frames, click, type, open apps and run shell commands in their GUI sessions. Use it from the command line, or as an MCP server from Claude Code and other MCP clients.
 
 Stage sessions run in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
 
@@ -18,15 +18,17 @@ stagehand windows Safari          # find the window's frame in points
 stagehand click 600,400
 stagehand type "hello"
 stagehand shot --1x               # prints the PNG's path
+
+claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp   # the same commands as MCP tools
 ```
 
 ## Contents
 
 - [Requirements](#requirements)
 - [Build and install](#build-and-install)
+- [MCP server](#mcp-server)
 - [Stage accounts](#stage-accounts)
 - [Command reference](#command-reference)
-- [MCP server](#mcp-server)
 - [Coordinates and captures](#coordinates-and-captures)
 
 ## Requirements
@@ -53,6 +55,20 @@ stagehand shot --1x               # prints the PNG's path
 | Environment variable | Effect |
 | --- | --- |
 | `STAGEHAND_IDENTITY` | Code signing identity to use instead of the keychain's first Developer ID Application identity |
+
+## MCP server
+
+`stagehand mcp` runs an MCP server over stdio with one tool per command. To add it to Claude Code for every project:
+
+```sh
+claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp
+```
+
+- Each tool takes an optional `user`; you can leave it out when you have only one stage account.
+- Points are separate number arguments (`x`, `y`, `fromX`...), not `X,Y` strings.
+- `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels, with the pixel-to-point mapping as text. Set `native` on `shot` to capture at the display's own scale.
+- `create`, `setup`, `delete` and `password` only return the `stagehand` command for you to run in a terminal, since it asks for your password.
+- A failed command returns a tool error with the message the CLI would print.
 
 ## Stage accounts
 
@@ -154,20 +170,6 @@ These run in your account and work while the stage account is logged out. Each n
 - **One command at a time.** A slow `run` delays every other command.
 - **Client timeout.** The client waits up to 90 seconds for an answer.
 - **Login guard.** `login` refuses if your input settings changed since the stage account's last copy, because its login would write the old ones back to the shared devices. Run `stagehand setup USER` first.
-
-## MCP server
-
-`stagehand mcp` runs an MCP server over stdio with one tool per command. To add it to Claude Code for every project:
-
-```sh
-claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp
-```
-
-- Each tool takes an optional `user`; you can leave it out when you have only one stage account.
-- Points are separate number arguments (`x`, `y`, `fromX`...), not `X,Y` strings.
-- `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels, with the pixel-to-point mapping as text. Set `native` on `shot` to capture at the display's own scale.
-- `create`, `setup`, `delete` and `password` only return the `stagehand` command for you to run in a terminal, since it asks for your password.
-- A failed command returns a tool error with the message the CLI would print.
 
 ## Coordinates and captures
 
