@@ -75,10 +75,7 @@ extension Stagehand {
                 waiting = true
               }
 
-              if viewer.readable(within: interval) {
-                _ = try viewer.applyUpdate(&canvas)
-                waiting = false
-              }
+              if viewer.readable(within: interval), try viewer.applyUpdate(&canvas) != nil { waiting = false }
 
               let frame = resized(canvas.image, width: Int((main.frame.width * scale).rounded()), height: Int((main.frame.height * scale).rounded()))
               continuation.yield(try encode(frame, as: "public.jpeg", quality: 0.6))

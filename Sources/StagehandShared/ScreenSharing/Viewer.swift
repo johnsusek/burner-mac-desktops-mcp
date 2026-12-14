@@ -56,7 +56,7 @@ public final class Viewer {
     setTimeout(timeout)
     var covered = 0
 
-    while covered < width * height { covered += try applyUpdate(&canvas) }
+    while covered < width * height { covered += try applyUpdate(&canvas) ?? 0 }
 
     return canvas
   }
@@ -71,30 +71,31 @@ public final class Viewer {
     return poll(&target, 1, Int32(seconds * 1000)) > 0
   }
 
-  // Reads server messages until one framebuffer update has been drawn into the canvas, and returns how many of
-  // the canvas's pixels it covered. Type 20 is Apple's: a pad byte, a 2-byte length and that many bytes.
-  public func applyUpdate(_ canvas: inout Canvas) throws -> Int {
-    while true {
-      let type = try receive(1)[0]
+  // Reads one server message. A framebuffer update is drawn into the canvas and returns how many of the canvas's
+  // pixels it covered; any other message returns nil, so a caller waiting with `readable` never blocks on a frame
+  // that an unchanged screen won't send. Type 20 is Apple's: a pad byte, a 2-byte length and that many bytes.
+  public func applyUpdate(_ canvas: inout Canvas) throws -> Int? {
+    let type = try receive(1)[0]
 
-      switch type {
-      case 0:
-        var covered = 0
+    switch type {
+    case 0:
+      var covered = 0
 
-        for _ in 0..<number(try receive(3).dropFirst()) {
-          let header = try receive(12)
-          let encoding = number(header[8..<12])
-          guard encoding == 0 else { throw StagehandError.screenSharing("Screen Sharing sent encoding \(encoding), not raw") }
-          covered += try drawRect(x: number(header[0..<2]), y: number(header[2..<4]), width: number(header[4..<6]), height: number(header[6..<8]), into: &canvas)
-        }
-
-        return covered
-      case 2: continue
-      case 3: _ = try receive(number(try receive(7).dropFirst(3)))
-      case 20: _ = try receive(number(try receive(3).dropFirst()))
-      default: throw StagehandError.screenSharing("Screen Sharing sent message type \(type), which stagehand does not read")
+      for _ in 0..<number(try receive(3).dropFirst()) {
+        let header = try receive(12)
+        let encoding = number(header[8..<12])
+        guard encoding == 0 else { throw StagehandError.screenSharing("Screen Sharing sent encoding \(encoding), not raw") }
+        covered += try drawRect(x: number(header[0..<2]), y: number(header[2..<4]), width: number(header[4..<6]), height: number(header[6..<8]), into: &canvas)
       }
+
+      return covered
+    case 2: return nil
+    case 3: _ = try receive(number(try receive(7).dropFirst(3)))
+    case 20: _ = try receive(number(try receive(3).dropFirst()))
+    default: throw StagehandError.screenSharing("Screen Sharing sent message type \(type), which stagehand does not read")
     }
+
+    return nil
   }
 
   // Reads the rectangle a row at a time, keeping only the part inside the canvas.
