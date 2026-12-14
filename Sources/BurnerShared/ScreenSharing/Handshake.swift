@@ -12,19 +12,21 @@ public enum ScreenSharing {
   // /usr/bin/security, which is then on the item's access list and reads it without a prompt.
   // With no password given, security prompts for it on the terminal; a given one goes in on its stdin, never in arguments.
   public static func storePassword(user: String, password: String? = nil) throws {
-    if password == nil { try Burner.requireTerminal("password \(user)") }
+    guard let password else {
+      try Burner.requireTerminal("password \(user)")
+      let status = try Burner.runInTerminal("/usr/bin/security", ["add-generic-password", "-U", "-s", keychainService, "-a", user, "-w"])
+      guard status == 0 else { throw BurnerError.screenSharing("security could not store the password (exit \(status))") }
+      return
+    }
+
     let process = Process()
     let input = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-    process.arguments = password == nil ? ["add-generic-password", "-U", "-s", keychainService, "-a", user, "-w"] : ["-i"]
-    if password != nil { process.standardInput = input }
+    process.arguments = ["-i"]
+    process.standardInput = input
     try process.run()
-
-    if let password {
-      input.fileHandleForWriting.write(Data("add-generic-password -U -s \(keychainService) -a \(user) -w \(password)\n".utf8))
-      try input.fileHandleForWriting.close()
-    }
-
+    input.fileHandleForWriting.write(Data("add-generic-password -U -s \(keychainService) -a \(user) -w \(password)\n".utf8))
+    try input.fileHandleForWriting.close()
     process.waitUntilExit()
     guard process.terminationStatus == 0 else { throw BurnerError.screenSharing("security could not store the password (exit \(process.terminationStatus))") }
   }

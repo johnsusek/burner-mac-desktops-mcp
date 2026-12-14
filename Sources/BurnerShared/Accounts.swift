@@ -82,13 +82,25 @@ extension Burner {
     let input = FileManager.default.temporaryDirectory.appendingPathComponent("burner-\(UUID().uuidString).plist")
     try (inputs ?? Data()).write(to: input)
     defer { try? FileManager.default.removeItem(at: input) }
-    let sudo = Process()
-    sudo.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
-    sudo.arguments = ["\(sharedRoot)/account.sh", action, user]
-    sudo.standardInput = try FileHandle(forReadingFrom: input)
-    try sudo.run()
-    try await offThread { sudo.waitUntilExit() }
-    guard sudo.terminationStatus == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(sudo.terminationStatus))") }
+    let status = try await offThread { try runInTerminal("/usr/bin/sudo", ["\(sharedRoot)/account.sh", action, user], stdin: input.path) }
+    guard status == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(status))") }
+  }
+
+  // Process starts its child in a process group of its own, which the terminal treats as background, so a password
+  // prompt there echoes what is typed and can't read it. posix_spawn keeps the child in this foreground group.
+  static func runInTerminal(_ path: String, _ arguments: [String], stdin: String? = nil) throws -> Int32 {
+    var actions: posix_spawn_file_actions_t?
+    posix_spawn_file_actions_init(&actions)
+    defer { posix_spawn_file_actions_destroy(&actions) }
+    if let stdin { posix_spawn_file_actions_addopen(&actions, 0, stdin, O_RDONLY, 0) }
+    let argv = ([path] + arguments).map { strdup($0) } + [nil]
+    defer { argv.forEach { free($0) } }
+    var pid: pid_t = 0
+    let error = posix_spawn(&pid, path, &actions, nil, argv, environ)
+    guard error == 0 else { throw BurnerError.refused("could not start \(path): \(String(cString: strerror(error)))") }
+    var status: Int32 = 0
+    while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+    return status & 0x7f == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
   }
 
   // sudo and security read passwords from the controlling terminal, which an MCP server or an agent's shell lacks.
