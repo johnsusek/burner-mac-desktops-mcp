@@ -62,9 +62,16 @@ extension Burner {
     }
 
     try await requireAccessibility(user: user, report: report)
-    // The System Settings notices can arrive over the first few seconds.
-    try await Task.sleep(for: .seconds(5))
-    return "logged in \(user), dismissed \(try await dismissBanners(user: user)) notices"
+    // The System Settings notices keep arriving for a while after login, later on an account's first one, so this sweeps until the window ends.
+    var dismissed = 0
+    let deadline = Date().addingTimeInterval(30)
+
+    while Date() < deadline {
+      try await Task.sleep(for: .seconds(3))
+      dismissed += try await dismissBanners(user: user)
+    }
+
+    return "logged in \(user), dismissed \(dismissed) notices"
   }
 
   private static func agentStartupError(user: String, timeout: TimeInterval, message: String) async throws -> BurnerError {
