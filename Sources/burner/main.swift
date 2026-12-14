@@ -16,7 +16,7 @@ let usage = """
                                    display's scale, or 1x with --1x, to FILE or a temp file; prints the path,
                                    and on stderr how its pixels map to points
     stream [--count N] [--out DIR] save N live frames (default 4) as JPEGs in DIR or a temp folder; prints each path
-  dismiss                        swipe away the notification banners that Do Not Disturb lets through
+    dismiss                        swipe away the notification banners that Do Not Disturb lets through
     move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y [COUNT] | rightclick X,Y [COUNT]
     scroll X,Y LINES               scroll by LINES (-500 to 500) at a point; negative scrolls content down
     pointer X,Y                    move the pointer and print where the session reads it back
@@ -25,6 +25,7 @@ let usage = """
     windows [APP]                  list windows (all regular apps, or one) with their x,y,w,h in points
     place APP x,y,w,h [INDEX]      move and resize an app's window (default: its first)
     activate APP                   bring an app to the front
+    close                          close every app's windows, menu-bar apps' too, leaving the apps running
     open TARGET                    open a URL, file, bundle id or app name (Electron apps get flags that keep them painting)
     run COMMAND...                 run a shell command in the stage GUI session; prints its output
     install APP                    copy an .app into the stage account's ~/Applications and relaunch it

@@ -71,7 +71,10 @@ extension Burner {
       dismissed += try await dismissBanners(user: user)
     }
 
-    return "logged in \(user), dismissed \(dismissed) notices"
+    // Login items show their welcome windows again on every login until someone finishes their onboarding.
+    let response = try await send("close", [], user: user)
+    guard response.ok else { throw BurnerError.refused(response.output) }
+    return "logged in \(user), dismissed \(dismissed) notices, \(response.output)"
   }
 
   private static func agentStartupError(user: String, timeout: TimeInterval, message: String) async throws -> BurnerError {

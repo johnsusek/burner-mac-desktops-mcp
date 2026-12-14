@@ -64,6 +64,9 @@ func handle(_ request: Request) async -> Response {
       try InputSettings.apply(snapshot)
     case "windows": return Response(ok: true, output: try windowList(args))
     case "place": try place(args)
+    case "close":
+      try need(args, 0, "close")
+      return Response(ok: true, output: closeWindows())
     case "activate": try activate(args)
 
     case "move":

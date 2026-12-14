@@ -58,6 +58,28 @@ func place(_ args: [String]) throws {
   guard moved == .success, resized == .success else { throw CommandError("could not place the window (move \(moved.rawValue), resize \(resized.rawValue))") }
 }
 
+// Presses every window's close button, in menu-bar apps too, since welcome windows (Raycast's, for one) come from them.
+// Apps keep running, so a login item doesn't come back with its welcome window.
+func closeWindows() -> String {
+  let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited && $0 != NSRunningApplication.current }
+  var closed = 0
+  var stuck: [String] = []
+
+  for app in apps {
+    for window in axWindows(app) {
+      guard let button: AXUIElement = axValue(window, kAXCloseButtonAttribute) else { continue }
+
+      if AXUIElementPerformAction(button, kAXPressAction as CFString) == .success {
+        closed += 1
+      } else {
+        stuck.append(app.localizedName ?? "?")
+      }
+    }
+  }
+
+  return "closed \(closed) windows" + (stuck.isEmpty ? "" : "; could not close windows of \(Set(stuck).sorted().joined(separator: ", "))")
+}
+
 func activate(_ args: [String]) throws {
   try need(args, 1, "activate APP")
   guard try runningApp(args[0]).activate() else { throw CommandError("\(args[0]) did not activate") }

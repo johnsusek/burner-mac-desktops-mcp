@@ -65,7 +65,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | --- | --- |
 | `users` | none |
 | `create`, `setup`, `delete` | `user` (required), and `admin` for `create`. Returns `burner <tool> <user>` for a terminal |
-| `login`, `logout`, `update`, `display`, `dismiss` | none |
+| `login`, `logout`, `update`, `display`, `dismiss`, `close` | none |
 | `shot` | `x`, `y`, `width`, `height` (all or none), `native` |
 | `stream` | `count` 1 to 20, default 4 |
 | `move`, `pointer` | `x`, `y` |

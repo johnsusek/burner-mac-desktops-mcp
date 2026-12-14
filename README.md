@@ -119,7 +119,7 @@ These run in your account and work while the stage account is logged out. Each n
 
 | Command | Behavior |
 | --- | --- |
-| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then waits 5 s and swipes away notices. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every stage account. |
+| `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices for 30 s and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every stage account. |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the agent to go away |
 | `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
 | `display` | Prints the stage user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
@@ -152,6 +152,7 @@ These run in your account and work while the stage account is logged out. Each n
 | --- | --- |
 | `open TARGET` | Opens a URL, a file path (`~` expanded), a bundle id or an app name, tried in that order |
 | `activate APP` | Brings a running app (by name or bundle id) to the front |
+| `close` | Closes every app's windows, menu-bar apps' too, leaving the apps running |
 | `windows [APP]` | Lists windows of every regular app, or of one app, as `App [index] x,y,w,h "title"` |
 | `place APP x,y,w,h [INDEX]` | Moves and resizes an app's window (default index 0) |
 | `install APP` | Copies a local `.app` into the stage account's `~/Applications`, quitting running copies first, and launches it |

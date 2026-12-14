@@ -116,6 +116,7 @@ let tools: [ToolDefinition] = [
     let index = try whole(input, "index", default: CommandLimits.firstWindowIndex)
     return [try text(input, "app"), try frameArgument(input), String(index)]
   },
+  agent("close", "Closes every app's windows, menu-bar apps' too, leaving the apps running."),
   agent("install", "Copies a local .app into the stage account's ~/Applications, quitting running copies first, and launches it.", ["path": ["type": "string"]], required: ["path"]) { input in
     [try text(input, "path")]
   },
