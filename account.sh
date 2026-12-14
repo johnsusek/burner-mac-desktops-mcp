@@ -1,5 +1,5 @@
 #!/bin/bash
-# The root half of `stagehand create`, `setup` and `delete`, which run it through sudo in a Terminal window.
+# The root half of `stagehand create`, `setup` and `delete`, which run it through sudo in the caller's terminal.
 # The installed agent answers only the account that ran sudo, and a new account's password comes from that
 # account's keychain (service stagehand-vnc), so it never appears in a command line.
 # Usage: sudo /Users/Shared/stagehand/account.sh create|setup|delete USER < input-settings.plist

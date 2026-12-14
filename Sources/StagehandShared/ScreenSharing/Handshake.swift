@@ -12,6 +12,7 @@ public enum ScreenSharing {
   // /usr/bin/security, which is then on the item's access list and reads it without a prompt.
   // With no password given, security prompts for it on the terminal; a given one goes in on its stdin, never in arguments.
   public static func storePassword(user: String, password: String? = nil) throws {
+    if password == nil { try Stagehand.requireTerminal("password \(user)") }
     let process = Process()
     let input = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/security")

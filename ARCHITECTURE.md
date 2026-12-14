@@ -40,7 +40,7 @@ The Swift package exposes one product, the `StagehandShared` library. The `stage
 `stagehand create USER`:
 
 - Generates a random 24-character password and stores it in your login keychain (service `stagehand-vnc`, account `USER`)
-- Opens Terminal, where you type your `sudo` password for `account.sh create`
+- Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
 - Creates an admin account with `sysadminctl`, sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` group
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` so the first login skips Setup Assistant
 - Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on
@@ -187,7 +187,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 ### Accounts
 
-- Root steps run in a Terminal window where a person types the sudo password; the client gives up after 10 minutes.
+- Root steps run through `sudo` in the terminal that ran the command, so a person types the password.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
 - `delete` refuses accounts without a stagehand folder, and refuses if the session is still running 15 seconds after logout.
 - Stage accounts are admin accounts in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.

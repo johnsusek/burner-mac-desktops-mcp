@@ -37,7 +37,7 @@ stagehand shot --1x               # prints the PNG's path
 | A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `STAGEHAND_IDENTITY` |
 | Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots, streams and banner dismissal all go through `127.0.0.1:5900` |
 | An admin account you can `sudo` from | Creating, setting up and deleting stage accounts runs `account.sh` as root |
-| Terminal.app | `sudo` runs in a Terminal window so a person types the password there |
+| A terminal for `create`, `setup`, `delete` and `password` | `sudo` and `security` read your password from it |
 | `~/.local/bin` on your `PATH` | Where `build.sh` installs the `stagehand` client |
 | All stage displays at the same scale | Captures refuse mixed-scale display layouts |
 
@@ -59,7 +59,7 @@ stagehand shot --1x               # prints the PNG's path
 stagehand create bench
 ```
 
-`create` generates a password, stores it in your login keychain, and opens Terminal for your `sudo` password. It then makes an admin account, installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
+`create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes an admin account, installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
 
 To use an account you already have, store its password and run setup:
 
@@ -95,9 +95,9 @@ These run in your account and work while the stage account is logged out. Each n
 | Command | Behavior |
 | --- | --- |
 | `users` | Lists stage accounts, one per line, adding `logged in` when the agent answers within 5 seconds |
-| `create USER` | Makes, sets up and logs in a new stage account (sudo in Terminal) |
-| `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in Terminal) |
-| `delete USER` | Logs out and deletes a stage account and its home folder (sudo in Terminal) |
+| `create USER` | Makes, sets up and logs in a new stage account (sudo in the terminal) |
+| `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in the terminal) |
+| `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
 | `password USER` | Prompts for an existing account's password and stores it in your keychain |
 
 `USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running stagehand.

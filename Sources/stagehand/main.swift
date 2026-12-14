@@ -6,9 +6,9 @@ let usage = """
   --user picks the stage account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
     users                          list stage accounts and whether each is logged in
-    create USER                    make a stage account, set it up and log it in (sudo asks in Terminal)
-    setup USER                     install the agent in an existing account (sudo asks in Terminal)
-    delete USER                    log a stage account out and delete it with its home folder (sudo asks in Terminal)
+    create USER                    make a stage account, set it up and log it in (sudo asks in this terminal)
+    setup USER                     install the agent in an existing account (sudo asks in this terminal)
+    delete USER                    log a stage account out and delete it with its home folder (sudo asks in this terminal)
     password USER                  store an existing account's password in this account's keychain
     display                        stage user, Accessibility grant and displays
     shot [x,y,w,h] [--1x] [--out FILE]
