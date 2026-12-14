@@ -11,9 +11,6 @@ let instructions = """
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead. AppleScript that stays in-process, such as `set the clipboard to`, is fine.
   `run` runs zsh as the burner user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
   A burner account can read the person's files but not write them. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
-  To switch Light or Dark, `open` x-apple.systempreferences:com.apple.Appearance-Settings.extension, click Light or Dark, confirm with `defaults read -g AppleInterfaceStyle` (missing means Light), and quit System Settings with a scoped `pkill`. Leave other system settings, like the wallpaper, to the person.
-  Shots taken while the person's screen is locked show the lock screen.
-  `create`, `setup` and `delete` only return a command for the person to run in a terminal, because it asks them for a password. Show it in a code block, and ask before suggesting `create` or `delete`.
   """
 
 let number: Value = ["type": "number"]
