@@ -1,17 +1,17 @@
 #!/bin/bash
-# The root half of `stagehand create`, `setup` and `delete`, which run it through sudo in the caller's terminal.
+# The root half of `burner create`, `setup` and `delete`, which run it through sudo in the caller's terminal.
 # The installed agent answers only the account that ran sudo, and a new account's password comes from that
-# account's keychain (service stagehand-vnc), so it never appears in a command line.
-# Usage: sudo /Users/Shared/stagehand/account.sh create|setup|delete USER < input-settings.plist
+# account's keychain (service burner-vnc), so it never appears in a command line.
+# Usage: sudo /Users/Shared/burner/account.sh create|setup|delete USER < input-settings.plist
 set -euo pipefail
-SHARED=/Users/Shared/stagehand
-LABEL=net.johnsolo.stagehand.agent
+SHARED=/Users/Shared/burner
+LABEL=net.johnsolo.burner.agent
 ACTION=${1:-}
 NAME=${2:-}
 OWNER=${SUDO_UID:-}
 [ "$(id -u)" = 0 ] && [ -n "$OWNER" ] || { echo "run this through sudo"; exit 1; }
 [[ "$NAME" =~ ^[a-z_][a-z0-9_]{0,30}$ ]] || { echo "usage: account.sh create|setup|delete USER (a short account name)"; exit 1; }
-[ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running stagehand"; exit 1; }
+[ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running burner"; exit 1; }
 
 # Removes an account that `create` made but couldn't finish, so a retry starts clean.
 rollback() {
@@ -26,7 +26,7 @@ rollback() {
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
   local password version build prefs key
-  password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s stagehand-vnc -a "$NAME" -w)
+  password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
   sysadminctl -addUser "$NAME" -fullName "$NAME" -admin
   trap rollback EXIT
   printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
@@ -73,8 +73,8 @@ setup() {
   launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
   cd /
   sudo -u "$NAME" mkdir -p "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs" "$home/Library/Preferences/ByHost"
-  sudo -u "$NAME" rm -rf "$home/Applications/StagehandAgent.app"
-  sudo -u "$NAME" ditto "$SHARED/StagehandAgent.app" "$home/Applications/StagehandAgent.app"
+  sudo -u "$NAME" rm -rf "$home/Applications/BurnerAgent.app"
+  sudo -u "$NAME" ditto "$SHARED/BurnerAgent.app" "$home/Applications/BurnerAgent.app"
 
   sudo -u "$NAME" tee "$plist" >/dev/null <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -85,7 +85,7 @@ setup() {
   <string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$home/Applications/StagehandAgent.app/Contents/MacOS/StagehandAgent</string>
+    <string>$home/Applications/BurnerAgent.app/Contents/MacOS/BurnerAgent</string>
     <string>--allow-uid</string>
     <string>$OWNER</string>
   </array>
@@ -98,7 +98,7 @@ setup() {
   <key>KeepAlive</key>
   <true/>
   <key>StandardErrorPath</key>
-  <string>$home/Library/Logs/stagehand-agent.log</string>
+  <string>$home/Library/Logs/burner-agent.log</string>
 </dict>
 </plist>
 EOF
@@ -110,7 +110,7 @@ EOF
   sudo -u "$NAME" plutil -replace idleTime -integer 0 "$saver"
 
   # Do Not Disturb has no setting a script can write, only a shortcut (hotkey 175), bound here to ctrl-option-cmd-D,
-  # which `stagehand create` presses once.
+  # which `burner create` presses once.
   hotkeys="$home/Library/Preferences/com.apple.symbolichotkeys.plist"
   sudo -u "$NAME" test -e "$hotkeys" || sudo -u "$NAME" plutil -create binary1 "$hotkeys"
   sudo -u "$NAME" plutil -extract AppleSymbolicHotKeys raw "$hotkeys" >/dev/null 2>&1 || sudo -u "$NAME" plutil -insert AppleSymbolicHotKeys -dictionary "$hotkeys"
@@ -118,7 +118,7 @@ EOF
 
   # Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings
   # to them when it starts, so the account gets the owner's settings (on stdin) before it logs in.
-  sudo -u "$NAME" "$SHARED/StagehandAgent.app/Contents/MacOS/StagehandAgent" --write-inputs "$home"
+  sudo -u "$NAME" "$SHARED/BurnerAgent.app/Contents/MacOS/BurnerAgent" --write-inputs "$home"
 
   if launchctl print "gui/$uid" >/dev/null 2>&1; then launchctl bootstrap "gui/$uid" "$plist"; fi
   echo "set up $NAME for uid $OWNER"
@@ -135,7 +135,7 @@ delete() {
     sleep 1
   done
 
-  ! launchctl print "gui/$uid" >/dev/null 2>&1 || { echo "$NAME is still logged in; run stagehand --user $NAME logout first"; exit 1; }
+  ! launchctl print "gui/$uid" >/dev/null 2>&1 || { echo "$NAME is still logged in; run burner --user $NAME logout first"; exit 1; }
   dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing
   sysadminctl -deleteUser "$NAME"
   rm -rf "${SHARED:?}/$NAME"

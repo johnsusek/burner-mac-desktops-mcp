@@ -3,7 +3,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
     <img src="assets/logo-light.svg" width="128" height="128" alt="">
   </picture>
-<h1 align="center">stagehand</h1>
+<h1 align="center">Burner</h1>
 </p>
 <p align="center"><b>Create macOS user accounts and control their real logged-in desktop sessions</b></p>
 
@@ -12,14 +12,14 @@ Drive other macOS user accounts on your system: take screenshots, stream frames,
 Stage sessions run in the background. Login goes over the local Screen Sharing server, so there is no fast user switching.
 
 ```sh
-stagehand create bench            # make an account, set it up, log it in
-stagehand open Safari
-stagehand windows Safari          # find the window's frame in points
-stagehand click 600,400
-stagehand type "hello"
-stagehand shot --1x               # prints the PNG's path
+burner create bench            # make an account, set it up, log it in
+burner open Safari
+burner windows Safari          # find the window's frame in points
+burner click 600,400
+burner type "hello"
+burner shot --1x               # prints the PNG's path
 
-claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp   # the same commands as MCP tools
+claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands as MCP tools
 ```
 
 ## Contents
@@ -37,11 +37,11 @@ claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp   # the same comm
 | --- | --- |
 | macOS 15 or later | `platforms: [.macOS(.v15)]` in `Package.swift`, `LSMinimumSystemVersion` 15.0 for the agent |
 | Swift 6 toolchain | `swift-tools-version: 6.0` (sources compile in Swift 5 language mode) |
-| A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `STAGEHAND_IDENTITY` |
+| A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `BURNER_IDENTITY` |
 | Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots, streams and banner dismissal all go through `127.0.0.1:5900` |
 | An admin account you can `sudo` from | Creating, setting up and deleting stage accounts runs `account.sh` as root |
 | A terminal for `create`, `setup`, `delete` and `password` | `sudo` and `security` read your password from it |
-| `~/.local/bin` on your `PATH` | Where `build.sh` installs the `stagehand` client |
+| `~/.local/bin` on your `PATH` | Where `build.sh` installs the `burner` client |
 | All stage displays at the same scale | Captures refuse mixed-scale display layouts |
 
 ## Build and install
@@ -50,30 +50,30 @@ claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp   # the same comm
 ./build.sh
 ```
 
-`build.sh` signs both programs, installs the client to `~/.local/bin/stagehand`, publishes the agent to `/Users/Shared/stagehand`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `stagehand --user USER update` after its next login.
+`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, publishes the agent to `/Users/Shared/burner`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
 
 | Environment variable | Effect |
 | --- | --- |
-| `STAGEHAND_IDENTITY` | Code signing identity to use instead of the keychain's first Developer ID Application identity |
+| `BURNER_IDENTITY` | Code signing identity to use instead of the keychain's first Developer ID Application identity |
 
 ## MCP server
 
-`stagehand mcp` runs an MCP server over stdio with one tool per command. To add it to Claude Code for every project:
+`burner mcp` runs an MCP server over stdio with one tool per command. To add it to Claude Code for every project:
 
 ```sh
-claude mcp add -s user stagehand -- ~/.local/bin/stagehand mcp
+claude mcp add -s user burner -- ~/.local/bin/burner mcp
 ```
 
 - Each tool takes an optional `user`; you can leave it out when you have only one stage account.
 - Points are separate number arguments (`x`, `y`, `fromX`...), not `X,Y` strings.
 - `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels, with the pixel-to-point mapping as text. Set `native` on `shot` to capture at the display's own scale.
-- `create`, `setup`, `delete` and `password` only return the `stagehand` command for you to run in a terminal, since it asks for your password.
+- `create`, `setup`, `delete` and `password` only return the `burner` command for you to run in a terminal, since it asks for your password.
 - A failed command returns a tool error with the message the CLI would print.
 
 ## Stage accounts
 
 ```sh
-stagehand create bench
+burner create bench
 ```
 
 `create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes an admin account, installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
@@ -81,29 +81,29 @@ stagehand create bench
 To use an account you already have, store its password and run setup:
 
 ```sh
-stagehand password bench
+burner password bench
 ```
 
 ```sh
-stagehand setup bench
+burner setup bench
 ```
 
-`delete` logs the account out and removes it, its home folder and its keychain item. It refuses accounts that stagehand didn't set up.
+`delete` logs the account out and removes it, its home folder and its keychain item. It refuses accounts that burner didn't set up.
 
 ```sh
-stagehand delete bench
+burner delete bench
 ```
 
 ## Command reference
 
 ```
-stagehand [--user USER] <command> [args]
+burner [--user USER] <command> [args]
 ```
 
 - `--user USER` must be the first argument.
 - `--user` can be left out while exactly one stage account exists.
 - `-h`, `--help` or `help` print usage and exit with status 2.
-- Errors print `stagehand: <message>` on stderr and exit with status 1.
+- Errors print `burner: <message>` on stderr and exit with status 1.
 
 ### Account commands
 
@@ -117,7 +117,7 @@ These run in your account and work while the stage account is logged out. Each n
 | `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
 | `password USER` | Prompts for an existing account's password and stores it in your keychain |
 
-`USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running stagehand.
+`USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running burner.
 
 ### Session commands
 
@@ -125,15 +125,15 @@ These run in your account and work while the stage account is logged out. Each n
 | --- | --- |
 | `login` | Logs the stage account in over Screen Sharing and waits up to 60 s for its agent, then waits 5 s and swipes away notices. Prints `already logged in` if the agent already answers |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the agent to go away |
-| `update` | The agent copies the published `StagehandAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
+| `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
 | `display` | Prints the stage user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
 
 ### Capture commands
 
 | Command | Behavior |
 | --- | --- |
-| `shot [x,y,w,h] [--1x] [--out FILE]` | Captures the main display, or a region that fits on one display, as PNG. Native scale by default, one pixel per point with `--1x`. Writes to `FILE` or `$TMPDIR/stagehand-shot-<ms>.png`, prints the path on stdout and the pixel-to-point mapping on stderr |
-| `stream [--count N] [--out DIR]` | Saves `N` (default 4) live JPEG frames of the main display at one pixel per point, about 4 per second, as `frame-0001.jpg`, `frame-0002.jpg`... in `DIR` or `$TMPDIR/stagehand-stream-<s>`. Prints each path as it is written. Frames keep coming while the screen is unchanged |
+| `shot [x,y,w,h] [--1x] [--out FILE]` | Captures the main display, or a region that fits on one display, as PNG. Native scale by default, one pixel per point with `--1x`. Writes to `FILE` or `$TMPDIR/burner-shot-<ms>.png`, prints the path on stdout and the pixel-to-point mapping on stderr |
+| `stream [--count N] [--out DIR]` | Saves `N` (default 4) live JPEG frames of the main display at one pixel per point, about 4 per second, as `frame-0001.jpg`, `frame-0002.jpg`... in `DIR` or `$TMPDIR/burner-stream-<s>`. Prints each path as it is written. Frames keep coming while the screen is unchanged |
 | `dismiss` | Swipes notification banners off the top right of the main display until a swipe changes nothing, up to 30 swipes. Prints how many went |
 
 ### Input commands
@@ -169,7 +169,7 @@ These run in your account and work while the stage account is logged out. Each n
 - **`run` timeout.** Commands are killed, with their whole process group, after 60 seconds. Start long-running work with `nohup COMMAND > LOG 2>&1 &`. Output goes to a temp file instead of a pipe, so background children don't block the agent.
 - **One command at a time.** A slow `run` delays every other command.
 - **Client timeout.** The client waits up to 90 seconds for an answer.
-- **Login guard.** `login` refuses if your input settings changed since the stage account's last copy, because its login would write the old ones back to the shared devices. Run `stagehand setup USER` first.
+- **Login guard.** `login` refuses if your input settings changed since the stage account's last copy, because its login would write the old ones back to the shared devices. Run `burner setup USER` first.
 
 ## Coordinates and captures
 

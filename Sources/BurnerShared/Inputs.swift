@@ -35,7 +35,7 @@ public enum InputSettings {
   public static func digest(_ snapshot: Data) -> String { SHA256.hash(data: snapshot).map { String(format: "%02x", $0) }.joined() }
 
   static func parse(_ snapshot: Data) throws -> [String: [String: [String: Any]]] {
-    guard let parsed = try PropertyListSerialization.propertyList(from: snapshot, format: nil) as? [String: [String: [String: Any]]], Set(parsed.keys).isSubset(of: hosts.keys) else { throw StagehandError.refused("unreadable input settings") }
+    guard let parsed = try PropertyListSerialization.propertyList(from: snapshot, format: nil) as? [String: [String: [String: Any]]], Set(parsed.keys).isSubset(of: hosts.keys) else { throw BurnerError.refused("unreadable input settings") }
     return parsed
   }
 
@@ -47,7 +47,7 @@ public enum InputSettings {
       for (domain, values) in domains {
         let stale = inputKeys(domain, host).filter { values[$0] == nil }
         CFPreferencesSetMultiple(values as CFDictionary, stale as CFArray, domain as CFString, kCFPreferencesCurrentUser, host)
-        guard CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, host) else { throw StagehandError.refused("could not save \(domain)") }
+        guard CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, host) else { throw BurnerError.refused("could not save \(domain)") }
       }
     }
   }
@@ -57,7 +57,7 @@ public enum InputSettings {
   public static func write(_ snapshot: Data, home: String) throws {
     let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
     defer { IOObjectRelease(entry) }
-    guard let uuid = IORegistryEntryCreateCFProperty(entry, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String else { throw StagehandError.refused("could not read this Mac's hardware UUID") }
+    guard let uuid = IORegistryEntryCreateCFProperty(entry, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String else { throw BurnerError.refused("could not read this Mac's hardware UUID") }
 
     for (name, domains) in try parse(snapshot) {
       for (domain, values) in domains {
@@ -73,8 +73,8 @@ public enum InputSettings {
   }
 }
 
-extension Stagehand {
-  static let record = UserDefaults(suiteName: "net.johnsolo.stagehand")!
+extension Burner {
+  static let record = UserDefaults(suiteName: "net.johnsolo.burner")!
 
   // The digest of the snapshot a stage account last received, kept in this account's preferences.
   static func syncedDigest(_ user: String) -> String? { record.string(forKey: "inputs.\(user)") }
@@ -86,7 +86,7 @@ extension Stagehand {
     let snapshot = try InputSettings.snapshot()
     guard syncedDigest(user) != InputSettings.digest(snapshot) else { return }
     let response = try await send("inputs", [snapshot.base64EncodedString()], user: user)
-    guard response.ok else { throw StagehandError.refused("could not copy input settings to \(user): \(response.output)") }
+    guard response.ok else { throw BurnerError.refused("could not copy input settings to \(user): \(response.output)") }
     recordSync(user, snapshot)
   }
 }

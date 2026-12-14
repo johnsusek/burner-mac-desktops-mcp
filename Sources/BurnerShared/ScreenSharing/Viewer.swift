@@ -36,12 +36,12 @@ public final class Viewer {
   deinit { close(connection) }
 
   func receive(_ count: Int) throws -> [UInt8] {
-    guard let data = readExactly(connection, count) else { throw StagehandError.screenSharing("Screen Sharing closed the connection or stopped answering") }
+    guard let data = readExactly(connection, count) else { throw BurnerError.screenSharing("Screen Sharing closed the connection or stopped answering") }
     return [UInt8](data)
   }
 
   func send(_ bytes: [UInt8]) throws {
-    guard writeAll(connection, Data(bytes)) else { throw StagehandError.screenSharing("write to Screen Sharing: \(errnoText())") }
+    guard writeAll(connection, Data(bytes)) else { throw BurnerError.screenSharing("write to Screen Sharing: \(errnoText())") }
   }
 
   func setTimeout(_ seconds: Double) {
@@ -84,7 +84,7 @@ public final class Viewer {
       for _ in 0..<number(try receive(3).dropFirst()) {
         let header = try receive(12)
         let encoding = number(header[8..<12])
-        guard encoding == 0 else { throw StagehandError.screenSharing("Screen Sharing sent encoding \(encoding), not raw") }
+        guard encoding == 0 else { throw BurnerError.screenSharing("Screen Sharing sent encoding \(encoding), not raw") }
         covered += try drawRect(x: number(header[0..<2]), y: number(header[2..<4]), width: number(header[4..<6]), height: number(header[6..<8]), into: &canvas)
       }
 
@@ -92,7 +92,7 @@ public final class Viewer {
     case 2: return nil
     case 3: _ = try receive(number(try receive(7).dropFirst(3)))
     case 20: _ = try receive(number(try receive(3).dropFirst()))
-    default: throw StagehandError.screenSharing("Screen Sharing sent message type \(type), which stagehand does not read")
+    default: throw BurnerError.screenSharing("Screen Sharing sent message type \(type), which burner does not read")
     }
 
     return nil
@@ -117,7 +117,7 @@ public final class Viewer {
 
         return true
       }
-      guard complete else { throw StagehandError.screenSharing("Screen Sharing closed the connection or stopped answering") }
+      guard complete else { throw BurnerError.screenSharing("Screen Sharing closed the connection or stopped answering") }
       guard line >= canvas.y, line < canvas.y + canvas.height, left < right else { continue }
 
       let start = ((line - canvas.y) * canvas.width + left - canvas.x) * 4

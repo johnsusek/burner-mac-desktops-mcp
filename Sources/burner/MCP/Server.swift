@@ -1,10 +1,10 @@
 import Foundation
 import MCP
-import StagehandShared
+import BurnerShared
 
-// `stagehand mcp`: the commands as MCP tools over stdio, where stdout carries only the protocol.
+// `burner mcp`: the commands as MCP tools over stdio, where stdout carries only the protocol.
 func serveMCP() async throws {
-  let server = Server(name: "stagehand", version: "1.0.0", instructions: instructions, capabilities: .init(tools: .init(listChanged: false)))
+  let server = Server(name: "burner", version: "1.0.0", instructions: instructions, capabilities: .init(tools: .init(listChanged: false)))
   await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
 
   await server.withMethodHandler(CallTool.self) { params in
@@ -20,7 +20,7 @@ func serveMCP() async throws {
 }
 
 func call(_ name: String, _ input: [String: Value]) async throws -> [Tool.Content] {
-  guard tools.contains(where: { $0.name == name }) else { throw StagehandError.refused("unknown tool '\(name)'") }
+  guard tools.contains(where: { $0.name == name }) else { throw BurnerError.refused("unknown tool '\(name)'") }
 
   if name == "users" {
     let report = await usersReport()
@@ -29,39 +29,39 @@ func call(_ name: String, _ input: [String: Value]) async throws -> [Tool.Conten
 
   if ["create", "setup", "delete", "password"].contains(name) {
     let account = try text(input, "user")
-    guard account.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw StagehandError.refused("not a short account name: \(account)") }
-    return [reply("Run this in a terminal, where it asks for a password:\nstagehand \(name) \(account)")]
+    guard account.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(account)") }
+    return [reply("Run this in a terminal, where it asks for a password:\nburner \(name) \(account)")]
   }
 
   let user = try stageUser(input["user"]?.stringValue)
 
   switch name {
-  case "login": return [reply(try await Stagehand.login(user: user))]
-  case "logout": return [reply(try await Stagehand.logout(user: user))]
-  case "dismiss": return [reply("dismissed \(try await Stagehand.dismissBanners(user: user)) banners")]
+  case "login": return [reply(try await Burner.login(user: user))]
+  case "logout": return [reply(try await Burner.logout(user: user))]
+  case "dismiss": return [reply("dismissed \(try await Burner.dismissBanners(user: user)) banners")]
 
   case "shot":
     let corners = ["x", "y", "width", "height"].filter { input[$0] != nil }
-    guard corners.isEmpty || corners.count == 4 else { throw StagehandError.refused("a region needs x, y, width and height") }
+    guard corners.isEmpty || corners.count == 4 else { throw BurnerError.refused("a region needs x, y, width and height") }
     let region = corners.isEmpty ? nil : try rect("\(try amount(input, "x")),\(try amount(input, "y")),\(try amount(input, "width")),\(try amount(input, "height"))")
     var area = region ?? .zero
     if region == nil { area = try await mainFrame(user) }
-    let (png, mapping) = try await Stagehand.shot(user: user, region: region, scale: input["native"]?.boolValue == true ? nil : fit(area))
+    let (png, mapping) = try await Burner.shot(user: user, region: region, scale: input["native"]?.boolValue == true ? nil : fit(area))
     return [.image(data: png.base64EncodedString(), mimeType: "image/png", annotations: nil, _meta: nil), reply(mapping)]
 
   case "stream":
     let count = input["count"]?.intValue ?? 4
-    guard (1...20).contains(count) else { throw StagehandError.refused("count must be 1 to 20") }
+    guard (1...20).contains(count) else { throw BurnerError.refused("count must be 1 to 20") }
     let main = try await mainFrame(user)
     var frames: [Tool.Content] = []
 
-    for try await frame in Stagehand.stream(user: user, scale: fit(main)) {
+    for try await frame in Burner.stream(user: user, scale: fit(main)) {
       frames.append(.image(data: frame.base64EncodedString(), mimeType: "image/jpeg", annotations: nil, _meta: nil))
       if frames.count == count { break }
     }
 
-    guard frames.count == count else { throw StagehandError.refused("the stream ended after \(frames.count) of \(count) frames") }
-    return frames + [reply(Stagehand.mapping(main.origin, fit(main)))]
+    guard frames.count == count else { throw BurnerError.refused("the stream ended after \(frames.count) of \(count) frames") }
+    return frames + [reply(Burner.mapping(main.origin, fit(main)))]
 
   default:
     let output = try await forward(name, try agentArgs(name, input), user: user)
@@ -74,8 +74,8 @@ func call(_ name: String, _ input: [String: Value]) async throws -> [Tool.Conten
 func fit(_ area: CGRect) -> Double { min(1, 1920 / max(area.width, area.height)) }
 
 func mainFrame(_ user: String) async throws -> CGRect {
-  let all = try await Stagehand.displays(user: user)
-  guard let main = all.first(where: \.main) ?? all.first else { throw StagehandError.refused("the stage session has no display") }
+  let all = try await Burner.displays(user: user)
+  guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
   return main.frame
 }
 
@@ -101,18 +101,18 @@ func agentArgs(_ name: String, _ input: [String: Value]) throws -> [String] {
 }
 
 func text(_ input: [String: Value], _ key: String) throws -> String {
-  guard let value = input[key]?.stringValue else { throw StagehandError.refused("\(key) must be a string") }
+  guard let value = input[key]?.stringValue else { throw BurnerError.refused("\(key) must be a string") }
   return value
 }
 
 func whole(_ input: [String: Value], _ key: String) throws -> Int {
-  guard let value = input[key]?.intValue else { throw StagehandError.refused("\(key) must be an integer") }
+  guard let value = input[key]?.intValue else { throw BurnerError.refused("\(key) must be an integer") }
   return value
 }
 
 // JSON numbers arrive as integers or doubles depending on how they were written.
 func amount(_ input: [String: Value], _ key: String) throws -> Double {
-  guard let value = input[key]?.doubleValue ?? input[key]?.intValue.map(Double.init) else { throw StagehandError.refused("\(key) must be a number") }
+  guard let value = input[key]?.doubleValue ?? input[key]?.intValue.map(Double.init) else { throw BurnerError.refused("\(key) must be a number") }
   return value
 }
 

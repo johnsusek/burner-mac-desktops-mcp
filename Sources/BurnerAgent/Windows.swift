@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import StagehandShared
+import BurnerShared
 
 // Window listing and placement through Accessibility, which the agent already holds,
 // so nothing needs the Automation permission (whose prompts can't be answered while the session is switched out).

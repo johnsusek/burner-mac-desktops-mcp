@@ -1,8 +1,8 @@
 import Foundation
-import StagehandShared
+import BurnerShared
 
 let usage = """
-  usage: stagehand [--user USER] <command> [args]
+  usage: burner [--user USER] <command> [args]
   --user picks the stage account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
     users                          list stage accounts and whether each is logged in
@@ -35,7 +35,7 @@ let usage = """
   """
 
 func fail(_ message: String, status: Int32 = 1) -> Never {
-  FileHandle.standardError.write(Data("stagehand: \(message)\n".utf8))
+  FileHandle.standardError.write(Data("burner: \(message)\n".utf8))
   exit(status)
 }
 
@@ -76,9 +76,9 @@ if ["users", "create", "setup", "delete", "password"].contains(command) {
     case "users":
       let report = await usersReport()
       if !report.isEmpty { print(report) }
-    case "create": print(try await Stagehand.create(user: args[0]))
-    case "setup": print(try await Stagehand.setup(user: args[0]))
-    case "delete": print(try await Stagehand.delete(user: args[0]))
+    case "create": print(try await Burner.create(user: args[0]))
+    case "setup": print(try await Burner.setup(user: args[0]))
+    case "delete": print(try await Burner.delete(user: args[0]))
     default: try ScreenSharing.storePassword(user: args[0])
     }
   } catch {
@@ -99,7 +99,7 @@ do {
 // Session commands talk to Screen Sharing from this account, so they work while the stage account is logged out.
 if ["login", "logout"].contains(command) {
   do {
-    print(command == "login" ? try await Stagehand.login(user: user) : try await Stagehand.logout(user: user))
+    print(command == "login" ? try await Burner.login(user: user) : try await Burner.logout(user: user))
   } catch {
     fail("\(error)")
   }
@@ -113,10 +113,10 @@ if command == "shot" {
   let onePixelPerPoint = args.contains("--1x")
   args.removeAll { $0 == "--1x" }
   guard args.count <= 1 else { fail("usage: shot [x,y,w,h] [--1x] [--out FILE]") }
-  let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
+  let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("burner-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
 
   do {
-    let (png, mapping) = try await Stagehand.shot(user: user, region: try args.first.map(rect), scale: onePixelPerPoint ? 1 : nil)
+    let (png, mapping) = try await Burner.shot(user: user, region: try args.first.map(rect), scale: onePixelPerPoint ? 1 : nil)
     try png.write(to: destination)
     print(destination.path)
     FileHandle.standardError.write(Data("\(mapping)\n".utf8))
@@ -131,7 +131,7 @@ if command == "dismiss" {
   guard args.isEmpty else { fail("usage: dismiss") }
 
   do {
-    print("dismissed \(try await Stagehand.dismissBanners(user: user)) banners")
+    print("dismissed \(try await Burner.dismissBanners(user: user)) banners")
   } catch {
     fail("\(error)")
   }
@@ -141,14 +141,14 @@ if command == "dismiss" {
 
 if command == "stream" {
   let count = option("--count").map { Int($0) ?? 0 } ?? 4
-  let folder = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-stream-\(Int(Date().timeIntervalSince1970))").path)
+  let folder = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("burner-stream-\(Int(Date().timeIntervalSince1970))").path)
   guard count > 0, args.isEmpty else { fail("usage: stream [--count N] [--out DIR]") }
   var saved = 0
 
   do {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-    for try await frame in Stagehand.stream(user: user) {
+    for try await frame in Burner.stream(user: user) {
       saved += 1
       let file = folder.appendingPathComponent(String(format: "frame-%04d.jpg", saved))
       try frame.write(to: file)

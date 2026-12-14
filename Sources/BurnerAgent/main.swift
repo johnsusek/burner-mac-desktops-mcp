@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import StagehandShared
+import BurnerShared
 
 // Runs in the stage account's GUI session (started by its LaunchAgent) and serves the single uid given by
 // --allow-uid. Each connection gets a thread and commands run one at a time. Everything it runs belongs to that GUI
@@ -28,14 +28,14 @@ if arguments.count == 3, arguments[1] == "--write-inputs" {
   exit(0)
 }
 
-guard let flagIndex = arguments.firstIndex(of: "--allow-uid"), flagIndex + 1 < arguments.count, let allowedUID = uid_t(arguments[flagIndex + 1]) else { fail("usage: StagehandAgent --allow-uid UID") }
+guard let flagIndex = arguments.firstIndex(of: "--allow-uid"), flagIndex + 1 < arguments.count, let allowedUID = uid_t(arguments[flagIndex + 1]) else { fail("usage: BurnerAgent --allow-uid UID") }
 
 // A client that hangs up before its answer would otherwise kill the agent on the write.
 signal(SIGPIPE, SIG_IGN)
 CGRequestPostEventAccess()
 
 let listenPath = socketPath(NSUserName())
-guard FileManager.default.fileExists(atPath: (listenPath as NSString).deletingLastPathComponent) else { fail("no folder for \(listenPath); run `stagehand setup \(NSUserName())` in the controlling account") }
+guard FileManager.default.fileExists(atPath: (listenPath as NSString).deletingLastPathComponent) else { fail("no folder for \(listenPath); run `burner setup \(NSUserName())` in the controlling account") }
 let listener = socket(AF_UNIX, SOCK_STREAM, 0)
 guard listener >= 0 else { fail("socket: \(errnoText())") }
 unlink(listenPath)

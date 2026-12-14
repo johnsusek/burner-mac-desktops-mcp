@@ -3,7 +3,7 @@ import Foundation
 
 // One request per connection: the client writes a JSON Request and shuts down its write side,
 // the agent answers with a JSON Response and closes.
-public let sharedRoot = "/Users/Shared/stagehand"
+public let sharedRoot = "/Users/Shared/burner"
 
 // Each stage account's folder is made by `account.sh setup` and only that account can write it,
 // so no other account can put a socket where its agent's should be.

@@ -2,7 +2,7 @@ import Foundation
 
 // Making, setting up and deleting stage accounts. The root half is account.sh, which runs through sudo in the
 // terminal the command runs in, so whoever runs it types this account's password there.
-extension Stagehand {
+extension Burner {
   // Accounts that own a folder in the shared folder, which only `account.sh setup` makes.
   public static func users() -> [String] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: sharedRoot)) ?? []
@@ -13,7 +13,7 @@ extension Stagehand {
   // account's keychain, where account.sh and Screen Sharing logins read it.
   public static func create(user: String) async throws -> String {
     try requireTerminal("create \(user)")
-    guard getpwnam(user) == nil else { throw StagehandError.refused("\(user) already exists") }
+    guard getpwnam(user) == nil else { throw BurnerError.refused("\(user) already exists") }
     let alphabet = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
     try ScreenSharing.storePassword(user: user, password: String((0..<24).map { _ in alphabet.randomElement()! }))
 
@@ -32,7 +32,7 @@ extension Stagehand {
     return "\(loggedIn), turned on Do Not Disturb"
   }
 
-  // Installs the agent in an existing account, whose password `stagehand password` has stored.
+  // Installs the agent in an existing account, whose password `burner password` has stored.
   public static func setup(user: String) async throws -> String {
     try requireTerminal("setup \(user)")
     _ = try ScreenSharing.password(user: user)
@@ -47,7 +47,7 @@ extension Stagehand {
     let deadline = Date().addingTimeInterval(30)
 
     while (try? await send("display", user: user, timeout: 5))?.ok != true {
-      guard Date() < deadline else { throw StagehandError.refused("set up \(user), but its new agent did not answer within 30 seconds; see ~/Library/Logs/stagehand-agent.log in that account") }
+      guard Date() < deadline else { throw BurnerError.refused("set up \(user), but its new agent did not answer within 30 seconds; see ~/Library/Logs/burner-agent.log in that account") }
       try await Task.sleep(for: .seconds(1))
     }
 
@@ -67,7 +67,7 @@ extension Stagehand {
   // Logs the account out first, then deletes it with its home folder and forgets its password.
   public static func delete(user: String) async throws -> String {
     try requireTerminal("delete \(user)")
-    guard users().contains(user) else { throw StagehandError.refused("\(user) is not a stage account") }
+    guard users().contains(user) else { throw BurnerError.refused("\(user) is not a stage account") }
     if (try? await send("display", user: user, timeout: 5))?.ok == true { _ = try await logout(user: user) }
     try await runAccountScript("delete", user)
     try ScreenSharing.forgetPassword(user: user)
@@ -78,8 +78,8 @@ extension Stagehand {
   // Runs account.sh through sudo, which asks for this account's password in the terminal the command runs in. Input
   // settings go to account.sh on stdin.
   static func runAccountScript(_ action: String, _ user: String, inputs: Data? = nil) async throws {
-    guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw StagehandError.refused("not a short account name: \(user)") }
-    let input = FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-\(UUID().uuidString).plist")
+    guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(user)") }
+    let input = FileManager.default.temporaryDirectory.appendingPathComponent("burner-\(UUID().uuidString).plist")
     try (inputs ?? Data()).write(to: input)
     defer { try? FileManager.default.removeItem(at: input) }
     let sudo = Process()
@@ -88,13 +88,13 @@ extension Stagehand {
     sudo.standardInput = try FileHandle(forReadingFrom: input)
     try sudo.run()
     try await offThread { sudo.waitUntilExit() }
-    guard sudo.terminationStatus == 0 else { throw StagehandError.refused("account.sh \(action) \(user) failed (exit \(sudo.terminationStatus))") }
+    guard sudo.terminationStatus == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(sudo.terminationStatus))") }
   }
 
   // sudo and security read passwords from the controlling terminal, which an MCP server or an agent's shell lacks.
   public static func requireTerminal(_ command: String) throws {
     let terminal = Darwin.open("/dev/tty", O_RDWR)
-    guard terminal >= 0 else { throw StagehandError.refused("`stagehand \(command)` asks for a password, so run it in a terminal") }
+    guard terminal >= 0 else { throw BurnerError.refused("`burner \(command)` asks for a password, so run it in a terminal") }
     close(terminal)
   }
 }

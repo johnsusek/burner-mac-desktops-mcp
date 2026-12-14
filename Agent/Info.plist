@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key>
-  <string>net.johnsolo.stagehand.agent</string>
+  <string>net.johnsolo.burner.agent</string>
   <key>CFBundleName</key>
-  <string>StagehandAgent</string>
+  <string>BurnerAgent</string>
   <key>CFBundleExecutable</key>
-  <string>StagehandAgent</string>
+  <string>BurnerAgent</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

@@ -6,13 +6,13 @@ import Foundation
 // as Screen Sharing.app does. Connecting as a user attaches a viewer to that user's session, or logs the user in
 // when they have none: the server creates the session while it holds back its answer to the session request.
 public enum ScreenSharing {
-  static let keychainService = "stagehand-vnc"
+  static let keychainService = "burner-vnc"
 
   // Stage passwords live in this account's login keychain, one item per stage account, created and read only through
   // /usr/bin/security, which is then on the item's access list and reads it without a prompt.
   // With no password given, security prompts for it on the terminal; a given one goes in on its stdin, never in arguments.
   public static func storePassword(user: String, password: String? = nil) throws {
-    if password == nil { try Stagehand.requireTerminal("password \(user)") }
+    if password == nil { try Burner.requireTerminal("password \(user)") }
     let process = Process()
     let input = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
@@ -26,11 +26,11 @@ public enum ScreenSharing {
     }
 
     process.waitUntilExit()
-    guard process.terminationStatus == 0 else { throw StagehandError.screenSharing("security could not store the password (exit \(process.terminationStatus))") }
+    guard process.terminationStatus == 0 else { throw BurnerError.screenSharing("security could not store the password (exit \(process.terminationStatus))") }
   }
 
   public static func password(user: String) throws -> String {
-    var password = try security(["find-generic-password", "-s", keychainService, "-a", user, "-w"], or: "no keychain item \(keychainService) for \(user) in this account; store its password with `stagehand password \(user)`")
+    var password = try security(["find-generic-password", "-s", keychainService, "-a", user, "-w"], or: "no keychain item \(keychainService) for \(user) in this account; store its password with `burner password \(user)`")
     if password.hasSuffix("\n") { password.removeLast() }
     return password
   }
@@ -49,7 +49,7 @@ public enum ScreenSharing {
     try process.run()
     let output = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
-    guard process.terminationStatus == 0 else { throw StagehandError.screenSharing(failure) }
+    guard process.terminationStatus == 0 else { throw BurnerError.screenSharing(failure) }
     return String(decoding: output, as: UTF8.self)
   }
 
@@ -67,7 +67,7 @@ public enum ScreenSharing {
     var output = [UInt8](repeating: 0, count: input.count)
     var moved = 0
     let status = CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionECBMode), key, key.count, nil, input, input.count, &output, output.count, &moved)
-    guard status == kCCSuccess else { throw StagehandError.screenSharing("AES failed (\(status))") }
+    guard status == kCCSuccess else { throw BurnerError.screenSharing("AES failed (\(status))") }
     return output
   }
 
@@ -80,7 +80,7 @@ public enum ScreenSharing {
   // the answer back for up to a minute. Frames come raw as 32-bit BGRX.
   public static func attach(user: String, password: String) throws -> Viewer {
     let connection = socket(AF_INET, SOCK_STREAM, 0)
-    guard connection >= 0 else { throw StagehandError.screenSharing("socket: \(errnoText())") }
+    guard connection >= 0 else { throw BurnerError.screenSharing("socket: \(errnoText())") }
     // The viewer owns the socket from here, so a failed handshake closes it.
     let viewer = Viewer(connection: connection)
     var noSignal: Int32 = 1
@@ -90,13 +90,13 @@ public enum ScreenSharing {
     address.sin_port = in_port_t(5900).bigEndian
     address.sin_addr.s_addr = inet_addr("127.0.0.1")
     let connected = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(connection, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-    guard connected == 0 else { throw StagehandError.screenSharing("connect to Screen Sharing on 127.0.0.1:5900: \(errnoText()); turn on Screen Sharing in System Settings > General > Sharing") }
+    guard connected == 0 else { throw BurnerError.screenSharing("connect to Screen Sharing on 127.0.0.1:5900: \(errnoText()); turn on Screen Sharing in System Settings > General > Sharing") }
 
     viewer.setTimeout(5)
     _ = try viewer.receive(12)
     try viewer.send(Array("RFB 003.889\n".utf8))
     let types = try viewer.receive(number(try viewer.receive(1)))
-    guard types.contains(30) else { throw StagehandError.screenSharing("Screen Sharing does not offer Apple DH auth (types \(types))") }
+    guard types.contains(30) else { throw BurnerError.screenSharing("Screen Sharing does not offer Apple DH auth (types \(types))") }
     try viewer.send([30])
 
     let header = try viewer.receive(4)
@@ -108,7 +108,7 @@ public enum ScreenSharing {
     let clientPublic = modPow(Array(header[0..<2]), secret, prime)
     let key = Array(Insecure.MD5.hash(data: modPow(serverPublic, secret, prime)))
     try viewer.send(try aesECB(credentialBlock(user, password), key) + clientPublic)
-    guard number(try viewer.receive(4)) == 0 else { throw StagehandError.screenSharing("Screen Sharing refused the password for \(user); store it again with `stagehand password \(user)`") }
+    guard number(try viewer.receive(4)) == 0 else { throw BurnerError.screenSharing("Screen Sharing refused the password for \(user); store it again with `burner password \(user)`") }
 
     // 0xc1 makes the server describe the console session and wait for the client to pick one;
     // 0x01 would attach straight to the console.

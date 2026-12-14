@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import StagehandShared
+import BurnerShared
 
 // Runs async work to completion from one of the agent's plain connection threads.
 func blocking<Value>(_ body: @escaping () async throws -> Value) throws -> Value {
@@ -37,7 +37,7 @@ func point(_ text: String) throws -> CGPoint {
 // and would block the agent until that child exits. Past `timeout` the process's whole group is killed,
 // because every command holds the agent's one lock while it runs.
 func runProcess(_ executable: String, _ args: [String], timeout: TimeInterval = 600) throws -> (status: Int32, output: String) {
-  let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("stagehand-\(UUID().uuidString).log")
+  let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("burner-\(UUID().uuidString).log")
   FileManager.default.createFile(atPath: outputURL.path, contents: nil)
   defer { try? FileManager.default.removeItem(at: outputURL) }
   let output = try FileHandle(forWritingTo: outputURL)
@@ -164,9 +164,9 @@ func checkSignature(_ candidate: URL) throws {
 // Replaces this app with the published copy, then exits so launchd's KeepAlive starts the new one.
 func update() throws -> String {
   let installed = Bundle.main.bundleURL
-  let staged = installed.deletingLastPathComponent().appendingPathComponent(".StagehandAgent-new.app")
+  let staged = installed.deletingLastPathComponent().appendingPathComponent(".BurnerAgent-new.app")
   try? FileManager.default.removeItem(at: staged)
-  let copy = try runProcess("/usr/bin/ditto", [sharedRoot + "/StagehandAgent.app", staged.path])
+  let copy = try runProcess("/usr/bin/ditto", [sharedRoot + "/BurnerAgent.app", staged.path])
   guard copy.status == 0 else { throw CommandError("ditto failed: \(copy.output)") }
   try checkSignature(staged)
   _ = try FileManager.default.replaceItemAt(installed, withItemAt: staged)

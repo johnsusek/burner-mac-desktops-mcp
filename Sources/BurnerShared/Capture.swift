@@ -5,10 +5,10 @@ import os
 
 // Captures come from a Screen Sharing viewer attached to the stage session, so the agent needs no Screen Recording
 // grant, and the viewer itself turns on rendering of Metal content in a switched-out session.
-extension Stagehand {
+extension Burner {
   public static func displays(user: String) async throws -> [Display] {
     let response = try await send("displays", user: user)
-    guard response.ok else { throw StagehandError.refused(response.output) }
+    guard response.ok else { throw BurnerError.refused(response.output) }
     return try JSONDecoder().decode([Display].self, from: Data(response.output.utf8))
   }
 
@@ -17,7 +17,7 @@ extension Stagehand {
   static func framebufferLayout(_ viewer: Viewer, _ displays: [Display]) throws -> (origin: CGPoint, scale: Double) {
     let union = displays.map(\.frame).reduce(CGRect.null) { $0.union($1) }
     let scale = Double(viewer.width) / union.width
-    guard abs(Double(viewer.height) - union.height * scale) < 1 else { throw StagehandError.screenSharing("the \(viewer.width)x\(viewer.height) framebuffer doesn't match displays spanning \(union.width)x\(union.height) points; displays at different scales aren't supported") }
+    guard abs(Double(viewer.height) - union.height * scale) < 1 else { throw BurnerError.screenSharing("the \(viewer.width)x\(viewer.height) framebuffer doesn't match displays spanning \(union.width)x\(union.height) points; displays at different scales aren't supported") }
     return (union.origin, scale)
   }
 
@@ -30,8 +30,8 @@ extension Stagehand {
   // display's own scale when it is nil. Also returns how the PNG's pixels map back to the points that pointer commands take.
   public static func shot(user: String, region: CGRect? = nil, scale: Double? = nil) async throws -> (png: Data, mapping: String) {
     let all = try await displays(user: user)
-    guard let main = all.first(where: \.main) ?? all.first else { throw StagehandError.refused("the stage session has no display") }
-    if let region, !all.contains(where: { $0.frame.contains(region) }) { throw StagehandError.refused("region \(region) does not fit on one display") }
+    guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
+    if let region, !all.contains(where: { $0.frame.contains(region) }) { throw BurnerError.refused("region \(region) does not fit on one display") }
     let area = region ?? main.frame
     let password = try ScreenSharing.password(user: user)
 
@@ -58,7 +58,7 @@ extension Stagehand {
       Task {
         do {
           let all = try await displays(user: user)
-          guard let main = all.first(where: \.main) ?? all.first else { throw StagehandError.refused("the stage session has no display") }
+          guard let main = all.first(where: \.main) ?? all.first else { throw BurnerError.refused("the stage session has no display") }
           let password = try ScreenSharing.password(user: user)
 
           try await offThread {
@@ -102,9 +102,9 @@ extension Stagehand {
 
   static func encode(_ image: CGImage, as type: String, quality: Double = 1) throws -> Data {
     let data = NSMutableData()
-    guard let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else { throw StagehandError.refused("could not encode \(type)") }
+    guard let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else { throw BurnerError.refused("could not encode \(type)") }
     CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-    guard CGImageDestinationFinalize(destination) else { throw StagehandError.refused("could not encode \(type)") }
+    guard CGImageDestinationFinalize(destination) else { throw BurnerError.refused("could not encode \(type)") }
     return data as Data
   }
 }
