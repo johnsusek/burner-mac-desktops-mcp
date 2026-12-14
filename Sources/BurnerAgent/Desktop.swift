@@ -14,13 +14,10 @@ func bareDesktop() async throws -> String {
   return "emptied the Dock, \(try setWallpaper())"
 }
 
-// A solid wallpaper whose color comes from the account name, so each stage account keeps one color and two accounts
-// are easy to tell apart in screenshots. The name is hashed with FNV-1a because Swift's own hash changes per process.
+// A black wallpaper, drawn as a small PNG because setDesktopImageURL takes only an image.
 func setWallpaper() throws -> String {
-  let hash = NSUserName().utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-  let color = NSColor(calibratedHue: Double(hash % 360) / 360, saturation: 0.45, brightness: 0.55, alpha: 1)
   let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-    color.setFill()
+    NSColor.black.setFill()
     rect.fill()
     return true
   }
@@ -28,7 +25,7 @@ func setWallpaper() throws -> String {
   guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { throw CommandError("could not draw the wallpaper") }
   let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Burner")
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  let file = folder.appendingPathComponent("wallpaper.png")
+  let file = folder.appendingPathComponent("black.png")
   try png.write(to: file)
 
   for screen in NSScreen.screens {

@@ -77,7 +77,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp
 burner create bench
 ```
 
-`create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes a standard account (an admin one with `--admin`), installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, empties the Dock down to Finder and Trash, hides desktop widgets, logs the account in, turns Do Not Disturb on and sets a solid wallpaper whose color comes from the account name.
+`create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes a standard account (an admin one with `--admin`), installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, empties the Dock down to Finder and Trash, hides desktop widgets, logs the account in, turns Do Not Disturb on and sets a black wallpaper.
 
 `setup` reinstalls the agent and copies your input settings again:
 

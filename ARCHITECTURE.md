@@ -42,7 +42,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 - Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burnerstage` groups, creating `burnerstage` if needed
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` as the new account, so the first login skips Setup Assistant
 - Writes `com.apple.WindowManager` (no desktop widgets) the same way
-- Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on, then has the agent empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a solid wallpaper whose hue is an FNV-1a hash of the account name
+- Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on, then has the agent empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a black wallpaper
 - Removes the keychain item again if `account.sh` fails
 
 `account.sh setup`:
