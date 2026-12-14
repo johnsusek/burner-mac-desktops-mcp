@@ -2,12 +2,54 @@ import Foundation
 
 // Logging the stage account in and out, which needs no one at the stage screen.
 extension Burner {
+  package static func hasGUISession(user: String) async -> Bool {
+    (try? await processExists("loginwindow", user: user)) == true
+  }
+
+  package static func isAgentReady(user: String) async -> Bool {
+    await readyAgentReport(user: user) != nil
+  }
+
+  private static func readyAgentReport(user: String) async -> Response? {
+    guard let report = try? await send("display", user: user, timeout: 5), report.ok else { return nil }
+    return report
+  }
+
+  static func waitForAgent(user: String, timeout: TimeInterval) async throws -> Response? {
+    let deadline = Date().addingTimeInterval(timeout)
+
+    while Date() < deadline {
+      try Task.checkCancellation()
+      if let report = await readyAgentReport(user: user) { return report }
+      try await Task.sleep(for: .seconds(1))
+    }
+
+    return nil
+  }
+
+  private static func processExists(_ name: String, user: String) async throws -> Bool {
+    try await offThread {
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+      process.arguments = ["-x", "-u", user, name]
+      process.standardOutput = FileHandle.nullDevice
+      try process.run()
+      process.waitUntilExit()
+      return process.terminationStatus == 0
+    }
+  }
+
   // Logs the stage account in over Screen Sharing, which creates its GUI session without fast user switching,
   // and returns once the agent there answers. The viewer pulls one small frame and detaches.
   public static func login(user: String, timeout: TimeInterval = 60) async throws -> String {
-    if (try? await send("display", user: user, timeout: 5))?.ok == true {
+    let sessionPresent = await hasGUISession(user: user)
+    if sessionPresent {
+      guard let report = try await waitForAgent(user: user, timeout: timeout) else {
+        throw try await agentStartupError(user: user, timeout: timeout, message: "\(user) has a GUI session")
+      }
+
       try await syncInputs(user: user)
-      try await requireAccessibility(user: user)
+      try await requireAccessibility(user: user, report: report)
       return "already logged in"
     }
 
@@ -15,46 +57,38 @@ extension Burner {
     guard syncedDigest(user) == InputSettings.digest(try InputSettings.snapshot()) else { throw BurnerError.refused("your keyboard, mouse or trackpad settings changed since \(user) got its copy, and its login would put the old ones back on your devices; run `burner setup \(user)` first") }
     let password = try ScreenSharing.password(user: user)
     _ = try await offThread { try ScreenSharing.attach(user: user, password: password).capture(x: 0, y: 0, width: 64, height: 64) }
-    let deadline = Date().addingTimeInterval(timeout)
-
-    while Date() < deadline {
-      if (try? await send("display", user: user, timeout: 5))?.ok == true {
-        try await requireAccessibility(user: user)
-        // Every login brings back the System Settings notices that Do Not Disturb doesn't hold, over its first seconds.
-        try await Task.sleep(for: .seconds(5))
-        return "logged in \(user), dismissed \(try await dismissBanners(user: user)) notices"
-      }
-
-      try await Task.sleep(for: .seconds(1))
+    guard let report = try await waitForAgent(user: user, timeout: timeout) else {
+      throw try await agentStartupError(user: user, timeout: timeout, message: "logged in \(user)")
     }
 
-    // LaunchAgents start only once Setup Assistant is done, so a pane it shows holds the agent back.
-    let setupAssistant = Process()
-    setupAssistant.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-    setupAssistant.arguments = ["-u", user, "-x", "Setup Assistant"]
-    setupAssistant.standardOutput = FileHandle.nullDevice
-    try setupAssistant.run()
-    setupAssistant.waitUntilExit()
-    if setupAssistant.terminationStatus == 0 { throw BurnerError.screenSharing("logged in \(user), but Setup Assistant is waiting in that session, so the agent hasn't started") }
-    throw BurnerError.screenSharing("logged in \(user), but the agent did not answer within \(Int(timeout)) seconds; see ~/Library/Logs/burner-agent.log in that account")
+    try await requireAccessibility(user: user, report: report)
+    // The System Settings notices can arrive over the first few seconds.
+    try await Task.sleep(for: .seconds(5))
+    return "logged in \(user), dismissed \(try await dismissBanners(user: user)) notices"
+  }
+
+  private static func agentStartupError(user: String, timeout: TimeInterval, message: String) async throws -> BurnerError {
+    if try await processExists("Setup Assistant", user: user) {
+      return .screenSharing("\(message), but Setup Assistant is waiting in that session, so the agent hasn't started")
+    }
+
+    return .screenSharing("\(message), but the agent did not answer within \(Int(timeout)) seconds; see ~/Library/Logs/burner-agent.log in that account")
   }
 
   // Without Accessibility, macOS drops every event the agent posts. The grant is stored for the whole Mac, so one
   // approval covers every stage account, but an agent keeps reading the grant it started with, so it restarts once.
-  static func requireAccessibility(user: String) async throws {
+  static func requireAccessibility(user: String, report: Response) async throws {
     let missing = "accessibility (post events): false"
-    guard try await send("display", user: user, timeout: 5).output.contains(missing) else { return }
-    _ = try await send("update", user: user)
-    let deadline = Date().addingTimeInterval(30)
-    var report = try? await send("display", user: user, timeout: 5)
-
-    while report?.ok != true {
-      guard Date() < deadline else { throw BurnerError.refused("\(user)'s agent did not come back after a restart; see ~/Library/Logs/burner-agent.log in that account") }
-      try await Task.sleep(for: .seconds(1))
-      report = try? await send("display", user: user, timeout: 5)
+    guard report.output.contains(missing) else { return }
+    let update = try await send("update", user: user)
+    guard update.ok else { throw BurnerError.refused(update.output) }
+    // The old agent lets the update response go out before it exits.
+    try await Task.sleep(for: .seconds(1))
+    guard let restarted = try await waitForAgent(user: user, timeout: 30) else {
+      throw BurnerError.refused("\(user)'s agent did not come back after a restart; see ~/Library/Logs/burner-agent.log in that account")
     }
 
-    guard report?.output.contains(missing) == true else { return }
+    guard restarted.output.contains(missing) else { return }
     throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(sharedRoot)/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
   }
 

@@ -9,7 +9,7 @@ public let sharedRoot = "/Users/Shared/burner"
 // so no other account can put a socket where its agent's should be.
 public func socketPath(_ user: String) -> String { "\(sharedRoot)/\(user)/agent.sock" }
 
-public struct Request: Codable {
+public struct Request: Codable, Sendable {
   public var command: String
   public var args: [String]
 
@@ -19,7 +19,7 @@ public struct Request: Codable {
   }
 }
 
-public struct Response: Codable {
+public struct Response: Codable, Sendable {
   public var ok: Bool
   public var output: String
 
@@ -30,7 +30,7 @@ public struct Response: Codable {
 }
 
 // The agent's `displays` answer, as JSON: each display's frame in global points.
-public struct Display: Codable {
+public struct Display: Codable, Sendable {
   public var id: UInt32
   public var frame: CGRect
   public var main: Bool

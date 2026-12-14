@@ -58,37 +58,24 @@ extension Burner {
     _ = try ScreenSharing.password(user: user)
     let inputs = try InputSettings.snapshot()
     try await runAccountScript("setup", user, inputs: inputs)
-    let loggedIn = isLoggedIn(user)
-    // A logged-in account's cfprefsd can keep its old settings over the files account.sh wrote, so login has its
-    // agent copy them again.
-    recordSync(user, loggedIn ? nil : inputs)
-    guard loggedIn else { return try await login(user: user) }
-    // account.sh starts the new agent without waiting for it, and login reads an agent that isn't listening yet as a logged-out account.
-    let deadline = Date().addingTimeInterval(30)
-
-    while (try? await send("display", user: user, timeout: 5))?.ok != true {
-      guard Date() < deadline else { throw BurnerError.refused("set up \(user), but its new agent did not answer within 30 seconds; see ~/Library/Logs/burner-agent.log in that account") }
-      try await Task.sleep(for: .seconds(1))
+    let sessionPresent = await hasGUISession(user: user)
+    // A running cfprefsd can keep old settings over the files account.sh wrote.
+    recordSync(user, sessionPresent ? nil : inputs)
+    guard sessionPresent else { return try await login(user: user) }
+    guard let report = try await waitForAgent(user: user, timeout: 30) else {
+      throw BurnerError.refused("set up \(user), but its new agent did not answer within 30 seconds; see ~/Library/Logs/burner-agent.log in that account")
     }
 
-    return try await login(user: user)
-  }
-
-  static func isLoggedIn(_ user: String) -> Bool {
-    let loginwindow = Process()
-    loginwindow.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-    loginwindow.arguments = ["-x", "-u", user, "loginwindow"]
-    loginwindow.standardOutput = FileHandle.nullDevice
-    guard (try? loginwindow.run()) != nil else { return false }
-    loginwindow.waitUntilExit()
-    return loginwindow.terminationStatus == 0
+    try await syncInputs(user: user)
+    try await requireAccessibility(user: user, report: report)
+    return "already logged in"
   }
 
   // Logs the account out first, then deletes it with its home folder and forgets its password.
   public static func delete(user: String) async throws -> String {
     try requireTerminal("delete \(user)")
     guard users().contains(user) else { throw BurnerError.refused("\(user) is not a stage account") }
-    if (try? await send("display", user: user, timeout: 5))?.ok == true { _ = try await logout(user: user) }
+    if await isAgentReady(user: user) { _ = try await logout(user: user) }
     try await runAccountScript("delete", user)
     try ScreenSharing.forgetPassword(user: user)
     recordSync(user, nil)

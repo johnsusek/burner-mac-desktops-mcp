@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import BurnerShared
+import BurnerCore
 
 // Window listing and placement through Accessibility, which the agent already holds,
 // so nothing needs the Automation permission (whose prompts can't be answered while the session is switched out).
@@ -48,9 +48,9 @@ func windowList(_ args: [String]) throws -> String {
 func place(_ args: [String]) throws {
   guard args.count == 2 || args.count == 3 else { throw CommandError("usage: place APP x,y,w,h [INDEX]") }
   let frame = try rect(args[1])
-  let index = args.count == 3 ? Int(args[2]) ?? -1 : 0
+  let index = args.count == 3 ? Int(args[2]) : CommandLimits.firstWindowIndex
   let windows = axWindows(try runningApp(args[0]))
-  guard windows.indices.contains(index) else { throw CommandError("\(args[0]) has no window \(args.count == 3 ? args[2] : "0") (it has \(windows.count))") }
+  guard let index, index >= CommandLimits.firstWindowIndex, index < windows.count else { throw CommandError("\(args[0]) has no window \(args.count == 3 ? args[2] : String(CommandLimits.firstWindowIndex)) (it has \(windows.count))") }
   var origin = frame.origin
   var size = frame.size
   let moved = AXUIElementSetAttributeValue(windows[index], kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)

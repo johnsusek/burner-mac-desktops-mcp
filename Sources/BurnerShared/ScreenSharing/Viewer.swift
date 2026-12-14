@@ -1,3 +1,4 @@
+import BurnerCore
 import CoreGraphics
 import Foundation
 

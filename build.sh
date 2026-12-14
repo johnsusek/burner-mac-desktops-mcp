@@ -1,8 +1,6 @@
 #!/bin/bash
-# Builds and signs BurnerAgent.app and the burner client, installs the client to ~/.local/bin,
-# and publishes the agent and account.sh to /Users/Shared/burner for the stage accounts.
-# Agents in logged-in stage accounts are told to update themselves.
-# Signs with BURNER_IDENTITY, or else the keychain's first Developer ID Application identity.
+# Installs the burner client and publishes agent builds to /Users/Shared/burner.
+# Signs with BURNER_IDENTITY or the keychain's first Developer ID Application identity.
 # Usage: ./build.sh
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -14,6 +12,35 @@ cd "$DIR"
 
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
+
+mkdir -p "$(dirname "$CLIENT")"
+client_stage="$(mktemp -d "$CLIENT.XXXXXX")"
+trap 'rm -rf "$client_stage"' EXIT
+staged_client="$client_stage/burner"
+install -m 755 "$BIN/burner" "$staged_client"
+codesign --force --options runtime --sign "$IDENTITY" "$staged_client"
+mv -f "$staged_client" "$CLIENT"
+echo "installed $CLIENT"
+
+# account.sh is independent of the agent binary.
+mkdir -p "$SHARED/drop"
+chmod 755 "$SHARED" "$SHARED/drop"
+if ! cmp -s "$DIR/account.sh" "$SHARED/account.sh"; then
+  install -m 755 "$DIR/account.sh" "$SHARED/account.sh"
+  echo "published $SHARED/account.sh"
+fi
+
+# SwiftPM's output stays untouched by codesign so a client build cannot change this fingerprint.
+agent_hash="$(shasum -a 256 < "$BIN/BurnerAgent")"
+plist_hash="$(shasum -a 256 < "$DIR/Agent/Info.plist")"
+icon_hash="$(find Agent/AppIcon.icon -type f -exec shasum -a 256 {} + | LC_ALL=C sort | shasum -a 256)"
+fingerprint="$(printf '%s\n' "$agent_hash" "$plist_hash" "$icon_hash" "$IDENTITY" | shasum -a 256)"
+published="$SHARED/BurnerAgent.app"
+stamp="$SHARED/.agent-build"
+if [ -f "$published/Contents/MacOS/BurnerAgent" ] && [ -f "$published/Contents/Info.plist" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$fingerprint" ]; then
+  exit 0
+fi
+
 APP="$DIR/.build/BurnerAgent.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
@@ -22,25 +49,24 @@ cp "$DIR/Agent/Info.plist" "$APP/Contents/"
 mkdir -p "$APP/Contents/Resources"
 xcrun actool "$DIR/Agent/AppIcon.icon" --compile "$APP/Contents/Resources" --app-icon AppIcon --platform macosx --target-device mac --minimum-deployment-target 15.0 --output-partial-info-plist /dev/null >/dev/null
 codesign --force --options runtime --sign "$IDENTITY" "$APP"
-codesign --force --options runtime --sign "$IDENTITY" "$BIN/burner"
 
-mkdir -p "$HOME/.local/bin"
-cp "$BIN/burner" "$CLIENT"
-echo "installed $CLIENT"
+rm -f "$stamp"
+rm -rf "$published"
+ditto "$APP" "$published"
+echo "published $published"
 
-# Only this account writes the shared folder; account.sh gives each stage account a folder of its own for its socket.
-mkdir -p "$SHARED/drop"
-chmod 755 "$SHARED" "$SHARED/drop"
-rm -rf "$SHARED/BurnerAgent.app"
-ditto "$APP" "$SHARED/BurnerAgent.app"
-cp "$DIR/account.sh" "$SHARED/account.sh"
-chmod 755 "$SHARED/account.sh"
-echo "published $SHARED/BurnerAgent.app and account.sh"
+accounts="$("$CLIENT" users --status)"
+while IFS=$'\t' read -r user session agent; do
+  [ -n "$user" ] || continue
+  if [ "$agent" != "ready" ]; then
+    echo "$user: session $session, agent unavailable; run \`burner --user $user update\` when its agent is ready"
+    continue
+  fi
 
-"$CLIENT" users | while read -r user state _; do
-  [ "$state" = "logged" ] || { echo "$user is logged out; run \`burner --user $user update\` after its next login"; continue; }
   "$CLIENT" --user "$user" update >/dev/null
   sleep 2
   "$CLIENT" --user "$user" display >/dev/null || { echo "$user's agent did not come back; see ~/Library/Logs/burner-agent.log in that account"; exit 1; }
   echo "updated $user's agent"
-done
+done <<< "$accounts"
+
+printf '%s\n' "$fingerprint" > "$stamp"

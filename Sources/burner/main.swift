@@ -1,3 +1,4 @@
+import func BurnerCore.rect
 import Foundation
 import BurnerShared
 
@@ -5,7 +6,7 @@ let usage = """
   usage: burner [--user USER] <command> [args]
   --user picks the stage account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
-    users                          list stage accounts and whether each is logged in
+    users [--status]               list GUI session and agent status for each stage account
     create USER                    make a stage account, set it up and log it in (sudo asks in this terminal)
     setup USER                     install the agent in an existing account (sudo asks in this terminal)
     delete USER                    log a stage account out and delete it with its home folder (sudo asks in this terminal)
@@ -69,12 +70,12 @@ if command == "mcp" {
 
 // Account commands name their account; they run as this account and work while the stage account is logged out.
 if ["users", "create", "setup", "delete", "password"].contains(command) {
-  guard command == "users" ? args.isEmpty : args.count == 1 else { fail(command == "users" ? "usage: users" : "usage: \(command) USER") }
+  guard command == "users" ? (args.isEmpty || args == ["--status"]) : args.count == 1 else { fail(command == "users" ? "usage: users [--status]" : "usage: \(command) USER") }
 
   do {
     switch command {
     case "users":
-      let report = await usersReport()
+      let report = await usersReport(machineReadable: args == ["--status"])
       if !report.isEmpty { print(report) }
     case "create": print(try await Burner.create(user: args[0]))
     case "setup": print(try await Burner.setup(user: args[0]))
