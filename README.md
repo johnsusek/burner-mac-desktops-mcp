@@ -30,6 +30,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 - [Stage accounts](#stage-accounts)
 - [Command reference](#command-reference)
 - [Coordinates and captures](#coordinates-and-captures)
+- [License](#license)
 
 ## Requirements
 
@@ -189,6 +190,10 @@ pixel px,py is point 0 + px/2, 0 + py/2
 | `stream` | JPEG, quality 0.6 | 1x | Main display |
 
 
+
+## License
+
+MIT. See [LICENSE](LICENSE). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ---
 Internals, the Swift library, the security model, file paths and troubleshooting are in [ARCHITECTURE.md](ARCHITECTURE.md).
