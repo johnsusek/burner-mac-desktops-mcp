@@ -38,9 +38,19 @@ extension Stagehand {
     _ = try ScreenSharing.password(user: user)
     let inputs = try InputSettings.snapshot()
     try await runAccountScript("setup", user, inputs: inputs)
+    let loggedIn = isLoggedIn(user)
     // A logged-in account's cfprefsd can keep its old settings over the files account.sh wrote, so login has its
     // agent copy them again.
-    recordSync(user, isLoggedIn(user) ? nil : inputs)
+    recordSync(user, loggedIn ? nil : inputs)
+    guard loggedIn else { return try await login(user: user) }
+    // account.sh starts the new agent without waiting for it, and login reads an agent that isn't listening yet as a logged-out account.
+    let deadline = Date().addingTimeInterval(30)
+
+    while (try? await send("display", user: user, timeout: 5))?.ok != true {
+      guard Date() < deadline else { throw StagehandError.refused("set up \(user), but its new agent did not answer within 30 seconds; see ~/Library/Logs/stagehand-agent.log in that account") }
+      try await Task.sleep(for: .seconds(1))
+    }
+
     return try await login(user: user)
   }
 
