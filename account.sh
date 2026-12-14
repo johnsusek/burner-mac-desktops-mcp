@@ -37,6 +37,18 @@ prepare() {
   chmod 755 "$OWNER_FILES"
 }
 
+# Writes the dict entries on stdin as a property list at $1, as the account, so a link it planted there can't
+# aim a root write elsewhere.
+plist() {
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+    echo '<plist version="1.0"><dict>'
+    cat
+    echo '</dict></plist>'
+  } | sudo -u "$NAME" tee "$1" >/dev/null
+}
+
 # Removes an account that `create` made but couldn't finish, so a retry starts clean.
 rollback() {
   set +e
@@ -50,7 +62,7 @@ rollback() {
 # A new account, standard unless --admin, that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
-  local password version build home prefs key
+  local password version build home key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
   # The password goes in through dscl below, so it never shows in ps; sysadminctl warns that such an account can't unlock FileVault.
   sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin} 2>&1 | { grep -v "No clear text password" || true; }
@@ -65,34 +77,31 @@ create() {
   version=$(sw_vers -productVersion)
   build=$(sw_vers -buildVersion)
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
-  prefs="$home/Library/Preferences/com.apple.SetupAssistant.plist"
   sudo -u "$NAME" mkdir -p "$home/Library/Preferences"
-  sudo -u "$NAME" plutil -create binary1 "$prefs"
 
-  for key in DidSeeAccessibility DidSeeActivationLock DidSeeAppStore DidSeeAppearanceSetup DidSeeApplePaySetup DidSeeCloudSetup DidSeeIntelligence DidSeeLockdownMode DidSeePrivacy DidSeeScreenTime DidSeeSiriSetup DidSeeSyncSetup DidSeeSyncSetup2 DidSeeTermsOfAddress DidSeeTouchIDSetup DidSeeiCloudLoginForStorageServices GPOnboardingHasShown; do
-    sudo -u "$NAME" plutil -replace "$key" -bool YES "$prefs"
-  done
+  {
+    for key in DidSeeAccessibility DidSeeActivationLock DidSeeAppStore DidSeeAppearanceSetup DidSeeApplePaySetup DidSeeCloudSetup DidSeeIntelligence DidSeeLockdownMode DidSeePrivacy DidSeeScreenTime DidSeeSiriSetup DidSeeSyncSetup DidSeeSyncSetup2 DidSeeTermsOfAddress DidSeeTouchIDSetup DidSeeiCloudLoginForStorageServices GPOnboardingHasShown; do
+      echo "<key>$key</key><true/>"
+    done
 
-  for key in InitialSetupProductVersion LastPreLoginTasksPerformedVersion LastSeenAgeRangeSelectionProductVersion LastSeenCloudProductVersion LastSeenDiagnosticsProductVersion LastSeenGlassTintUpsellProductVersion LastSeenSiriProductVersion LastSeenSyncProductVersion; do
-    sudo -u "$NAME" plutil -replace "$key" -string "$version" "$prefs"
-  done
+    for key in InitialSetupProductVersion LastPreLoginTasksPerformedVersion LastSeenAgeRangeSelectionProductVersion LastSeenCloudProductVersion LastSeenDiagnosticsProductVersion LastSeenGlassTintUpsellProductVersion LastSeenSiriProductVersion LastSeenSyncProductVersion; do
+      echo "<key>$key</key><string>$version</string>"
+    done
 
-  for key in InitialSetupBuildVersion LastPreLoginTasksPerformedBuild LastSeenBuddyBuildVersion; do
-    sudo -u "$NAME" plutil -replace "$key" -string "$build" "$prefs"
-  done
+    for key in InitialSetupBuildVersion LastPreLoginTasksPerformedBuild LastSeenBuddyBuildVersion; do
+      echo "<key>$key</key><string>$build</string>"
+    done
 
-  for key in InitialAccountOnMac MiniBuddyLaunchReason MiniBuddyLaunchedPostMigration MiniBuddyShouldLaunchToResumeSetup PreviousBuildVersion PreviousSystemVersion; do
-    sudo -u "$NAME" plutil -replace "$key" -integer 0 "$prefs"
-  done
+    for key in InitialAccountOnMac MiniBuddyLaunchReason MiniBuddyLaunchedPostMigration MiniBuddyShouldLaunchToResumeSetup PreviousBuildVersion PreviousSystemVersion; do
+      echo "<key>$key</key><integer>0</integer>"
+    done
 
-  sudo -u "$NAME" plutil -replace selectedFDEEscrowType -string DeclinedFDE "$prefs"
+    echo "<key>selectedFDEEscrowType</key><string>DeclinedFDE</string>"
+  } | plist "$home/Library/Preferences/com.apple.SetupAssistant.plist"
+
   sudo -u "$NAME" touch "$home/.skipbuddy"
-
   # No widgets on the desktop. The Dock can't be emptied here, because it fills itself in on its first launch.
-  prefs="$home/Library/Preferences/com.apple.WindowManager.plist"
-  sudo -u "$NAME" plutil -create binary1 "$prefs"
-  sudo -u "$NAME" plutil -replace StandardHideWidgets -bool YES "$prefs"
-  sudo -u "$NAME" plutil -replace StageManagerHideWidgets -bool YES "$prefs"
+  echo "<key>StandardHideWidgets</key><true/><key>StageManagerHideWidgets</key><true/>" | plist "$home/Library/Preferences/com.apple.WindowManager.plist"
   echo "created $NAME"
 }
 
@@ -112,31 +121,25 @@ setup() {
   sudo -u "$NAME" rm -rf "$home/Applications/BurnerAgent.app"
   sudo -u "$NAME" ditto "$OWNER_FILES/BurnerAgent.app" "$home/Applications/BurnerAgent.app"
 
-  sudo -u "$NAME" tee "$plist" >/dev/null <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>$LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$home/Applications/BurnerAgent.app/Contents/MacOS/BurnerAgent</string>
-    <string>--allow-uid</string>
-    <string>$OWNER</string>
-  </array>
-  <key>LimitLoadToSessionType</key>
-  <string>Aqua</string>
-  <key>ProcessType</key>
-  <string>Interactive</string>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>StandardErrorPath</key>
-  <string>$home/Library/Logs/burner-agent.log</string>
-</dict>
-</plist>
+  plist "$plist" <<EOF
+<key>Label</key>
+<string>$LABEL</string>
+<key>ProgramArguments</key>
+<array>
+  <string>$home/Applications/BurnerAgent.app/Contents/MacOS/BurnerAgent</string>
+  <string>--allow-uid</string>
+  <string>$OWNER</string>
+</array>
+<key>LimitLoadToSessionType</key>
+<string>Aqua</string>
+<key>ProcessType</key>
+<string>Interactive</string>
+<key>RunAtLoad</key>
+<true/>
+<key>KeepAlive</key>
+<true/>
+<key>StandardErrorPath</key>
+<string>$home/Library/Logs/burner-agent.log</string>
 EOF
 
   # A stage session that starts its screen saver locks, and nobody is there to unlock it.
