@@ -89,7 +89,7 @@ extension Burner {
     }
 
     guard restarted.output.contains(missing) else { return }
-    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(sharedRoot)/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
+    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(ownerFiles)/BurnerAgent.app if it isn't listed). That grant covers every stage account. Then call login again to clear the notices.")
   }
 
   // Has the agent quit every app and log the stage account out, then waits for the agent to go away.

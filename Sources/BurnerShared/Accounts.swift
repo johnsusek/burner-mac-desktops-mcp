@@ -9,20 +9,20 @@ extension Burner {
     return names.filter { (try? FileManager.default.attributesOfItem(atPath: "\(sharedRoot)/\($0)"))?[.ownerAccountName] as? String == $0 }.sorted()
   }
 
-  // A new admin account with a random password, set up and logged in. The password only ever goes to this
+  // A new account with a random password, set up and logged in. The password only ever goes to this
   // account's keychain, where account.sh and Screen Sharing logins read it.
-  public static func create(user: String) async throws -> String {
+  public static func create(user: String, admin: Bool) async throws -> String {
     try requireTerminal("create \(user)")
     guard getpwnam(user) == nil else { throw BurnerError.refused("\(user) already exists") }
     // A new account would log in without Do Not Disturb, which takes the agent's key press.
-    guard try await agentHasAccessibility() else { throw BurnerError.refused("turn on BurnerAgent in System Settings > Privacy & Security > Accessibility first (add \(sharedRoot)/BurnerAgent.app if it isn't listed); without it the agent can't click or type in stage accounts") }
+    guard try await agentHasAccessibility() else { throw BurnerError.refused("turn on BurnerAgent in System Settings > Privacy & Security > Accessibility first (add \(ownerFiles)/BurnerAgent.app if it isn't listed); without it the agent can't click or type in stage accounts") }
     let alphabet = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
     try ScreenSharing.storePassword(user: user, password: String((0..<24).map { _ in alphabet.randomElement()! }))
 
     let inputs = try InputSettings.snapshot()
 
     do {
-      try await runAccountScript("create", user, inputs: inputs)
+      try await runAccountScript("create", user, admin ? ["--admin"] : [], inputs: inputs)
     } catch {
       try? ScreenSharing.forgetPassword(user: user)
       throw error
@@ -44,7 +44,7 @@ extension Burner {
 
     let check = Process()
     check.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-    check.arguments = ["-n", "-W", "--stdout", output.path, "\(sharedRoot)/BurnerAgent.app", "--args", "--check-access"]
+    check.arguments = ["-n", "-W", "--stdout", output.path, "\(ownerFiles)/BurnerAgent.app", "--args", "--check-access"]
     try check.run()
     try await offThread { check.waitUntilExit() }
     let answer = String(decoding: try Data(contentsOf: output), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -86,7 +86,7 @@ extension Burner {
 
   // Runs account.sh through sudo, which asks for this account's password in the terminal the command runs in. Input
   // settings go to account.sh on stdin.
-  static func runAccountScript(_ action: String, _ user: String, inputs: Data? = nil) async throws {
+  static func runAccountScript(_ action: String, _ user: String, _ options: [String] = [], inputs: Data? = nil) async throws {
     guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(user)") }
     // sudo runs whatever is at this path as root, so the script and every folder above it must be root's alone.
     var path = accountScript
@@ -102,7 +102,7 @@ extension Burner {
     let input = FileManager.default.temporaryDirectory.appendingPathComponent("burner-\(UUID().uuidString).plist")
     try (inputs ?? Data()).write(to: input)
     defer { try? FileManager.default.removeItem(at: input) }
-    let status = try await offThread { try runInTerminal("/usr/bin/sudo", [accountScript, action, user], stdin: input.path) }
+    let status = try await offThread { try runInTerminal("/usr/bin/sudo", [accountScript, action, user] + options, stdin: input.path) }
     guard status == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(status))") }
   }
 

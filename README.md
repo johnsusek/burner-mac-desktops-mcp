@@ -51,7 +51,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 ./build.sh
 ```
 
-`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, installs `account.sh` to `/usr/local/libexec/burner` (asking for your `sudo` password when the script changed), publishes the agent to `/Users/Shared/burner`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
+`build.sh` signs both programs, installs the client to `~/.local/bin/burner`, installs `account.sh` to `/usr/local/libexec/burner` (asking for your `sudo` password when the script changed), publishes the agent to `/Users/Shared/burner/owner-files`, and updates the agent in every logged-in stage account. A logged-out account gets the new agent from `burner --user USER update` after its next login.
 
 | Environment variable | Effect |
 | --- | --- |
@@ -77,7 +77,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp
 burner create bench
 ```
 
-`create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes an admin account, installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
+`create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes a standard account (an admin one with `--admin`), installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, logs the account in and turns Do Not Disturb on.
 
 To use an account you already have, store its password and run setup:
 
@@ -113,7 +113,7 @@ These run in your account and work while the stage account is logged out. Each n
 | Command | Behavior |
 | --- | --- |
 | `users [--status]` | Lists GUI session and agent status for each stage account. Use `--status` for tab-separated output. |
-| `create USER` | Makes, sets up and logs in a new stage account (sudo in the terminal). Refuses until BurnerAgent has Accessibility |
+| `create USER [--admin]` | Makes, sets up and logs in a new stage account (sudo in the terminal). Refuses until BurnerAgent has Accessibility. `--admin` makes an admin account, for apps that install helpers or packages |
 | `setup USER` | Installs the agent into an existing account whose password is stored, then logs it in (sudo in the terminal) |
 | `delete USER` | Logs out and deletes a stage account and its home folder (sudo in the terminal) |
 | `password USER` | Prompts for an existing account's password and stores it in your keychain |

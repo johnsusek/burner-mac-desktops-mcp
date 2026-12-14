@@ -70,14 +70,16 @@ if command == "mcp" {
 
 // Account commands name their account; they run as this account and work while the stage account is logged out.
 if ["users", "create", "setup", "delete", "password"].contains(command) {
-  guard command == "users" ? (args.isEmpty || args == ["--status"]) : args.count == 1 else { fail(command == "users" ? "usage: users [--status]" : "usage: \(command) USER") }
+  let admin = command == "create" && args.last == "--admin"
+  if admin { args.removeLast() }
+  guard command == "users" ? (args.isEmpty || args == ["--status"]) : args.count == 1 else { fail(command == "users" ? "usage: users [--status]" : command == "create" ? "usage: create USER [--admin]" : "usage: \(command) USER") }
 
   do {
     switch command {
     case "users":
       let report = await usersReport(machineReadable: args == ["--status"])
       if !report.isEmpty { print(report) }
-    case "create": print(try await Burner.create(user: args[0]))
+    case "create": print(try await Burner.create(user: args[0], admin: admin))
     case "setup": print(try await Burner.setup(user: args[0]))
     case "delete": print(try await Burner.delete(user: args[0]))
     default: try ScreenSharing.storePassword(user: args[0])

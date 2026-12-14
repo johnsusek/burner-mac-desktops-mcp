@@ -34,12 +34,12 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 
 ## Account setup
 
-`burner create USER`:
+`burner create USER [--admin]`:
 
 - Refuses unless the published agent has Accessibility, which it checks by opening the agent with `--check-access` through LaunchServices, so the grant read is the agent's own
 - Generates a random 24-character password and stores it in your login keychain (service `burner-vnc`, account `USER`)
 - Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
-- Creates an admin account with `sysadminctl`, sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` group
+- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` group
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` so the first login skips Setup Assistant
 - Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on
 - Removes the keychain item again if `account.sh` fails
@@ -64,7 +64,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | Tools | Arguments |
 | --- | --- |
 | `users` | none |
-| `create`, `setup`, `delete`, `password` | `user` (required). Returns `burner <tool> <user>` for a terminal |
+| `create`, `setup`, `delete`, `password` | `user` (required), and `admin` for `create`. Returns `burner <tool> <user>` for a terminal |
 | `login`, `logout`, `update`, `display`, `dismiss` | none |
 | `shot` | `x`, `y`, `width`, `height` (all or none), `native` |
 | `stream` | `count` 1 to 20, default 4 |
@@ -148,7 +148,7 @@ for try await jpeg in Burner.stream(user: "bench", scale: 1, fps: 4) {
 | --- | --- | --- |
 | `send(_ command:, _ args: = [], user:, timeout: = 90)` | `Response` | One agent command. A failed command comes back with `ok == false`, not as a throw. Cancelling the task closes the connection |
 | `users()` | `[String]` | Stage accounts |
-| `create(user:)` | `String` | Same as `burner create` |
+| `create(user:admin:)` | `String` | Same as `burner create` |
 | `setup(user:)` | `String` | Same as `burner setup` |
 | `delete(user:)` | `String` | Same as `burner delete` |
 | `login(user:, timeout: = 60)` | `String` | Same as `burner login` |
@@ -192,14 +192,16 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `InputSettings` | `snapshot()`, `digest(_:)`, `apply(_:)`, `write(_:home:owner:)` |
 | `BurnerError` | `.noAgent(path:reason:)`, `.noAnswer`, `.timedOut(seconds:)`, `.refused(String)`, `.screenSharing(String)` |
 | `sharedRoot` | `"/Users/Shared/burner"` |
+| `ownerFiles` | `"/Users/Shared/burner/owner-files"` |
 | `socketPath(_ user:)` | `"/Users/Shared/burner/<user>/agent.sock"` |
 
 ## Security
 
 ### Socket
 
-- `build.sh` creates `/Users/Shared/burner` and its `drop` folder owned by your account with mode 755.
-- `account.sh setup`, run as root, gives each stage account a folder there that only that account can write, so no other account can put a socket where its agent's should be.
+- `account.sh` makes `/Users/Shared/burner` belong to root, mode 755, before every action (and `build.sh` runs `sudo account.sh prepare` when it doesn't yet). Nobody else can put an entry there, so no one can plant a link where root later makes an account's folder, and because `/Users/Shared` is sticky, no one but root can swap the folder itself.
+- Inside it, `owner-files` belongs to your account and holds the published agent and the `drop` folder.
+- `account.sh setup` gives each stage account a folder in the shared folder that only that account can write, so no other account can put a socket where its agent's should be.
 - It starts the agent with `--allow-uid` set to the uid that ran sudo.
 - The agent makes the socket mode 0666, reads each connection's peer uid with `getpeereid`, and closes any connection from another uid before reading it, logging the refusal.
 
@@ -218,14 +220,14 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - A `create` that fails after the account exists deletes the account again.
 - `--user` and the MCP `user` argument must name an existing stage account.
 - `delete` refuses accounts without a burner folder, and refuses if the session is still running 15 seconds after logout.
-- Stage accounts are admin accounts in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
+- Stage accounts are in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
 - `run` executes any shell command as the stage user, and the agent holds that session's Accessibility permission.
 
 ### Other
 
 - Captures come over Screen Sharing from your account, so the agent needs no Screen Recording permission. Screenshots stay in your account and are never written to the shared folder.
 - `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer) under strict validation. Anything else would lose the Accessibility grant or be someone else's code.
-- `install` stages the bundle in `/Users/Shared/burner/drop`, which every local account can read, and removes it once the agent has its own copy or the command fails. The agent standardizes the path so `Foo.app/Contents/..` can't name `~/Applications` itself.
+- `install` stages the bundle in `/Users/Shared/burner/owner-files/drop`, which every local account can read, and removes it once the agent has its own copy or the command fails. The agent standardizes the path so `Foo.app/Contents/..` can't name `~/Applications` itself.
 
 ## Files and paths
 
@@ -233,8 +235,9 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | --- | --- | --- |
 | `~/.local/bin/burner` | You | Client |
 | `/usr/local/libexec/burner/account.sh` | Root | Root script |
-| `/Users/Shared/burner/BurnerAgent.app` | You (published) | Agent copied into stage accounts |
-| `/Users/Shared/burner/drop/` | You | Apps in transit for `install` |
+| `/Users/Shared/burner/` | Root | Shared folder |
+| `/Users/Shared/burner/owner-files/BurnerAgent.app` | You (published) | Agent copied into stage accounts |
+| `/Users/Shared/burner/owner-files/drop/` | You | Apps in transit for `install` |
 | `/Users/Shared/burner/USER/agent.sock` | Stage | Agent socket |
 | `~/Applications/BurnerAgent.app` | Stage | Installed agent |
 | `~/Library/LaunchAgents/net.johnsolo.burner.agent.plist` | Stage | LaunchAgent |

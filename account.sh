@@ -2,16 +2,36 @@
 # The root half of `burner create`, `setup` and `delete`, which run it through sudo in the caller's terminal.
 # The installed agent answers only the account that ran sudo, and a new account's password comes from that
 # account's keychain (service burner-vnc), so it never appears in a command line.
-# Usage: sudo /usr/local/libexec/burner/account.sh create|setup|delete USER < input-settings.plist
+# Usage: sudo /usr/local/libexec/burner/account.sh prepare | create USER [--admin] | setup USER | delete USER < input-settings.plist
 set -euo pipefail
 SHARED=/Users/Shared/burner
+OWNER_FILES=$SHARED/owner-files
 LABEL=net.johnsolo.burner.agent
 ACTION=${1:-}
 NAME=${2:-}
+ADMIN=${3:-}
 OWNER=${SUDO_UID:-}
 [ "$(id -u)" = 0 ] && [ -n "$OWNER" ] || { echo "run this through sudo"; exit 1; }
-[[ "$NAME" =~ ^[a-z_][a-z0-9_]{0,30}$ ]] || { echo "usage: account.sh create|setup|delete USER (a short account name)"; exit 1; }
-[ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running burner"; exit 1; }
+
+if [ "$ACTION" != prepare ]; then
+  [[ "$NAME" =~ ^[a-z_][a-z0-9_]{0,30}$ ]] || { echo "usage: account.sh create|setup|delete USER (a short account name)"; exit 1; }
+  [ -z "$ADMIN" ] || { [ "$ACTION" = create ] && [ "$ADMIN" = --admin ]; } || { echo "usage: account.sh create USER [--admin]"; exit 1; }
+  [ "$NAME" != "$(id -un "$OWNER")" ] || { echo "$NAME is the account running burner"; exit 1; }
+fi
+
+# The shared folder belongs to root, so nobody can plant a link where root later makes an account's folder. Its
+# owner-files folder holds what the owner publishes: the agent build and apps on their way into an account.
+# Once root owns the shared folder, the owner can no longer swap it, because /Users/Shared is sticky.
+prepare() {
+  [ -e "$SHARED" ] || mkdir -m 755 "$SHARED"
+  chown -h root:wheel "$SHARED"
+  chmod -h 755 "$SHARED"
+  [ -d "$SHARED" ] && [ ! -L "$SHARED" ] || { echo "$SHARED is not a folder"; exit 1; }
+  [ ! -L "$OWNER_FILES" ] || rm -f "$OWNER_FILES"
+  [ -d "$OWNER_FILES" ] || mkdir "$OWNER_FILES"
+  chown "$OWNER:staff" "$OWNER_FILES"
+  chmod 755 "$OWNER_FILES"
+}
 
 # Removes an account that `create` made but couldn't finish, so a retry starts clean.
 rollback() {
@@ -22,12 +42,12 @@ rollback() {
   rm -rf "${SHARED:?}/$NAME"
 }
 
-# A new admin account that can log in over Screen Sharing and skips Setup Assistant on its first login.
+# A new account, standard unless --admin, that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
   local password version build prefs key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
-  sysadminctl -addUser "$NAME" -fullName "$NAME" -admin
+  sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin}
   trap rollback EXIT
   printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
   createhomedir -c -u "$NAME" >/dev/null
@@ -69,12 +89,13 @@ setup() {
   uid=$(id -u "$NAME")
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
   plist="$home/Library/LaunchAgents/$LABEL.plist"
+  [ ! -L "$SHARED/$NAME" ] || rm -f "$SHARED/$NAME"
   install -d -o "$NAME" -g staff -m 755 "$SHARED/$NAME"
   launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
   cd /
   sudo -u "$NAME" mkdir -p "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs" "$home/Library/Preferences/ByHost"
   sudo -u "$NAME" rm -rf "$home/Applications/BurnerAgent.app"
-  sudo -u "$NAME" ditto "$SHARED/BurnerAgent.app" "$home/Applications/BurnerAgent.app"
+  sudo -u "$NAME" ditto "$OWNER_FILES/BurnerAgent.app" "$home/Applications/BurnerAgent.app"
 
   sudo -u "$NAME" tee "$plist" >/dev/null <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -118,7 +139,7 @@ EOF
 
   # Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings
   # to them when it starts, so the account gets the owner's settings (on stdin) before it logs in.
-  sudo -u "$NAME" "$SHARED/BurnerAgent.app/Contents/MacOS/BurnerAgent" --write-inputs "$home"
+  sudo -u "$NAME" "$OWNER_FILES/BurnerAgent.app/Contents/MacOS/BurnerAgent" --write-inputs "$home"
 
   if launchctl print "gui/$uid" >/dev/null 2>&1; then launchctl bootstrap "gui/$uid" "$plist"; fi
   echo "set up $NAME for uid $OWNER"
@@ -142,8 +163,9 @@ delete() {
 }
 
 case $ACTION in
-  create) create; setup; trap - EXIT ;;
-  setup) setup ;;
-  delete) delete ;;
+  prepare) prepare ;;
+  create) prepare; create; setup; trap - EXIT ;;
+  setup) prepare; setup ;;
+  delete) prepare; delete ;;
   *) echo "usage: account.sh create|setup|delete USER"; exit 1 ;;
 esac

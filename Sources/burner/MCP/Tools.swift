@@ -33,12 +33,13 @@ func stageTool(_ name: String, _ description: String, _ properties: ToolInput = 
   }
 }
 
-private func account(_ name: String, _ description: String) -> ToolDefinition {
-  let tool = Tool(name: name, description: description, inputSchema: schema(["user": ["type": "string"]], required: ["user"], stage: false))
+private func account(_ name: String, _ description: String, _ properties: ToolInput = [:]) -> ToolDefinition {
+  let tool = Tool(name: name, description: description, inputSchema: schema(properties.merging(["user": ["type": "string"]]) { $1 }, required: ["user"], stage: false))
   return ToolDefinition(tool: tool) { input in
     let account = try text(input, "user")
     guard account.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(account)") }
-    return [reply("Run this in a terminal, where it asks for a password:\nburner \(name) \(account)")]
+    let admin = input["admin"]?.boolValue == true ? " --admin" : ""
+    return [reply("Run this in a terminal, where it asks for a password:\nburner \(name) \(account)\(admin)")]
   }
 }
 
@@ -67,7 +68,7 @@ let tools: [ToolDefinition] = [
     let report = await usersReport()
     return [reply(report.isEmpty ? "no stage accounts" : report)]
   },
-  account("create", "Returns the terminal command that makes, sets up and logs in a new stage account."),
+  account("create", "Returns the terminal command that makes, sets up and logs in a new stage account.", ["admin": ["type": "boolean", "default": false, "description": "Make an admin account, for apps that install helpers or packages."]]),
   account("setup", "Returns the terminal command that installs the agent in an existing account whose password is stored."),
   account("delete", "Returns the terminal command that logs a stage account out and deletes it with its home folder."),
   account("password", "Returns the terminal command that stores an existing account's password in this account's keychain."),

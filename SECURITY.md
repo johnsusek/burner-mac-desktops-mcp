@@ -12,7 +12,7 @@ Fixes land on `main`. There are no releases, so build from the latest commit.
 
 ## Scope
 
-Burner runs `account.sh` as root through `sudo`, makes admin accounts, and runs an agent with Accessibility access and a shell in each stage account. These count as vulnerabilities:
+Burner runs `account.sh` as root through `sudo`, makes stage accounts (admins with `--admin`), and runs an agent with Accessibility access and a shell in each stage account. These count as vulnerabilities:
 
 - Another local account sends commands to a stage account's agent.
 - Code running as you, or as a stage account, gets root without someone typing a password into `sudo`.

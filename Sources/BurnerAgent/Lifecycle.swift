@@ -27,7 +27,7 @@ func update() async throws -> String {
   let installed = Bundle.main.bundleURL
   let staged = installed.deletingLastPathComponent().appendingPathComponent(".BurnerAgent-new.app")
   try? FileManager.default.removeItem(at: staged)
-  let copy = try await runProcess("/usr/bin/ditto", [sharedRoot + "/BurnerAgent.app", staged.path])
+  let copy = try await runProcess("/usr/bin/ditto", [ownerFiles + "/BurnerAgent.app", staged.path])
   guard copy.status == 0 else { throw CommandError("ditto failed: \(copy.output)") }
   try checkSignature(staged)
   _ = try FileManager.default.replaceItemAt(installed, withItemAt: staged)

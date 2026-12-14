@@ -7,4 +7,5 @@ public typealias Request = BurnerCore.Request
 public typealias Response = BurnerCore.Response
 
 public let sharedRoot = BurnerCore.sharedRoot
+public let ownerFiles = BurnerCore.ownerFiles
 public func socketPath(_ user: String) -> String { BurnerCore.socketPath(user) }

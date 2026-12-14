@@ -48,7 +48,7 @@ func forward(_ command: String, _ args: [String], user: String) async throws -> 
 func publish(app path: String) throws -> String {
   let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
   guard FileManager.default.fileExists(atPath: source.appendingPathComponent("Contents/Info.plist").path) else { throw BurnerError.refused("not an app bundle: \(path)") }
-  let drop = URL(fileURLWithPath: sharedRoot + "/drop")
+  let drop = URL(fileURLWithPath: ownerFiles + "/drop")
   let destination = drop.appendingPathComponent(source.lastPathComponent)
 
   do {
