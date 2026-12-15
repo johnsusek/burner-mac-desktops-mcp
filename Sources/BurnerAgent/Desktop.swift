@@ -1,8 +1,15 @@
 import AppKit
 
 // Empties the Dock down to Finder and Trash and restarts it. The Dock fills itself in with Apple's apps on its first
-// launch, which would overwrite anything written before the first login, so this runs in the session afterwards.
+// launch, up to a minute after login, and that fill overwrites an earlier empty list. So this waits for the fill first.
 func bareDesktop() async throws -> String {
+  var waited = 0
+
+  while try await dockAppCount() == 0, waited < 60 {
+    try await Task.sleep(for: .seconds(1))
+    waited += 1
+  }
+
   for (key, value) in [("persistent-apps", "-array"), ("persistent-others", "-array")] {
     let result = try await runProcess("/usr/bin/defaults", ["write", "com.apple.dock", key, value])
     guard result.status == 0 else { throw CommandError("could not write the Dock's \(key): \(result.output)") }
@@ -11,7 +18,15 @@ func bareDesktop() async throws -> String {
   let recents = try await runProcess("/usr/bin/defaults", ["write", "com.apple.dock", "show-recents", "-bool", "false"])
   guard recents.status == 0 else { throw CommandError("could not write the Dock's show-recents: \(recents.output)") }
   _ = try await runProcess("/usr/bin/killall", ["Dock"])
+  try await Task.sleep(for: .seconds(3))
+  let count = try await dockAppCount()
+  guard count == 0 else { throw CommandError("the Dock filled itself in again with \(count) apps") }
   return "emptied the Dock, \(try setWallpaper())"
+}
+
+func dockAppCount() async throws -> Int {
+  let result = try await runProcess("/usr/bin/defaults", ["read", "com.apple.dock", "persistent-apps"])
+  return result.output.components(separatedBy: "tile-data").count - 1
 }
 
 // A black wallpaper, drawn as a small PNG because setDesktopImageURL takes only an image.
