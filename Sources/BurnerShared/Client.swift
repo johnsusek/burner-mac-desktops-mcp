@@ -14,7 +14,7 @@ public enum Burner {
       try await withCheckedThrowingContinuation { continuation in
         DispatchQueue.global().async {
           continuation.resume(with: Result {
-            let connection = try open(path, Request(command: command, args: args))
+            let connection = try open(path, user, Request(command: command, args: args))
             var deadline = timeval(tv_sec: Int(timeout), tv_usec: 0)
             setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &deadline, socklen_t(MemoryLayout<timeval>.size))
             let cancelled = state.withLock { $0.connection = connection; return $0.cancelled }
@@ -41,7 +41,7 @@ public enum Burner {
     }
   }
 
-  static func open(_ path: String, _ request: Request) throws -> Int32 {
+  static func open(_ path: String, _ user: String, _ request: Request) throws -> Int32 {
     let connection = socket(AF_UNIX, SOCK_STREAM, 0)
     guard connection >= 0 else { throw BurnerError.noAgent(path: path, reason: errnoText()) }
     var noSignal: Int32 = 1
@@ -51,6 +51,15 @@ public enum Burner {
       let reason = errnoText()
       close(connection)
       throw BurnerError.noAgent(path: path, reason: reason)
+    }
+
+    // Requests can carry the owner's files and input, so they go only to a process running as the burner account.
+    var peer = uid_t(0)
+    var group = gid_t(0)
+
+    guard getpeereid(connection, &peer, &group) == 0, let account = getpwnam(user), peer == account.pointee.pw_uid else {
+      close(connection)
+      throw BurnerError.refused("\(path) is served by uid \(peer), not by \(user)")
     }
 
     writeAll(connection, try JSONEncoder().encode(request))

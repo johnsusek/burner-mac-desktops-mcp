@@ -49,6 +49,21 @@ public enum ScreenSharing {
     return String(decoding: output, as: UTF8.self)
   }
 
+  // Apple DH auth doesn't authenticate the server, so the password goes to 5900 only while launchd holds that port for
+  // Screen Sharing. With Screen Sharing off, any account could listen there.
+  static func requireScreenSharing() throws {
+    let process = Process()
+    let pipe = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    process.arguments = ["print", "system/com.apple.screensharing"]
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    let listing = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    guard process.terminationStatus == 0, listing.contains("service name = vnc-server") else { throw BurnerError.screenSharing("Screen Sharing is off; turn it on in System Settings > General > Sharing") }
+  }
+
   // Each field is 64 bytes: the text, a NUL, then random filler.
   static func credentialBlock(_ user: String, _ password: String) -> [UInt8] {
     [user, password].flatMap { text in
@@ -75,6 +90,7 @@ public enum ScreenSharing {
   // Connects as `user` and attaches a viewer to their session, or logs them in when they have none, which can hold
   // the answer back for up to a minute. Frames come raw as 32-bit BGRX.
   public static func attach(user: String, password: String) throws -> Viewer {
+    try requireScreenSharing()
     let connection = socket(AF_INET, SOCK_STREAM, 0)
     guard connection >= 0 else { throw BurnerError.screenSharing("socket: \(errnoText())") }
     // The viewer owns the socket from here, so a failed handshake closes it.

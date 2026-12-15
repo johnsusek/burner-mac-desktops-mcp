@@ -40,7 +40,7 @@ private func account(_ name: String, _ description: String, _ properties: ToolIn
   let tool = Tool(name: name, description: description, inputSchema: schema(properties.merging(["user": ["type": "string"]]) { $1 }, required: ["user"], withUser: false), annotations: readOnly)
   return ToolDefinition(tool: tool) { input in
     let account = try text(input, "user")
-    guard account.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(account)") }
+    try Burner.requireAccountName(account)
     let admin = input["admin"]?.boolValue == true ? " --admin" : ""
     return [reply("Run this in a terminal, where it asks for a password:\nburner \(name) \(account)\(admin)")]
   }

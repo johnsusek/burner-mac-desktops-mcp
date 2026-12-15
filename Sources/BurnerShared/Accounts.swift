@@ -12,6 +12,8 @@ extension Burner {
   // A new account with a random password, set up and logged in. The password only ever goes to this
   // account's keychain, where account.sh and Screen Sharing logins read it.
   public static func create(user: String, admin: Bool) async throws -> String {
+    // The name goes into a `security -i` command line with the password.
+    try requireAccountName(user)
     try requireTerminal("create \(user)")
     guard getpwnam(user) == nil else { throw BurnerError.refused("\(user) already exists") }
     // A new account would log in without Do Not Disturb, which takes the agent's key press.
@@ -90,7 +92,7 @@ extension Burner {
   // Runs account.sh through sudo, which asks for this account's password in the terminal the command runs in. Input
   // settings go to account.sh on stdin.
   static func runAccountScript(_ action: String, _ user: String, _ options: [String] = [], inputs: Data? = nil) async throws {
-    guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(user)") }
+    try requireAccountName(user)
     // sudo runs whatever is at this path as root, so the script and every folder above it must be root's alone.
     var path = accountScript
 
@@ -107,6 +109,10 @@ extension Burner {
     defer { try? FileManager.default.removeItem(at: input) }
     let status = try await offThread { try runInTerminal("/usr/bin/sudo", [accountScript, action, user] + options, stdin: input.path) }
     guard status == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(status))") }
+  }
+
+  public static func requireAccountName(_ user: String) throws {
+    guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(user)") }
   }
 
   // Process starts its child in a process group of its own, which the terminal treats as background, so a password

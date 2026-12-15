@@ -210,10 +210,12 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - `account.sh setup` gives each burner account a folder in the shared folder that only that account can write, so no other account can put a socket where its agent's should be.
 - It starts the agent with `--allow-uid` set to the uid that ran sudo.
 - The agent makes the socket mode 0666, reads each connection's peer uid with `getpeereid`, and closes any connection from another uid before reading it, logging the refusal.
+- The client checks the socket's peer uid the same way and sends nothing unless it is the burner account's.
 
 ### Passwords
 
 - Burner passwords stay in your login keychain (service `burner-vnc`), readable without a prompt only by `/usr/bin/security`, which the client runs to fetch them. `account.sh` reads them with `sudo -u <you> security find-generic-password`.
+- Apple DH auth doesn't authenticate the server, so the client sends a password to 127.0.0.1:5900 only while launchd holds that port for Screen Sharing. With Screen Sharing off, any account could listen there.
 - They go to `security` and `dscl` on stdin, never in a command line.
 - They go over the network only to Screen Sharing on 127.0.0.1, encrypted with the session's Diffie-Hellman key.
 
@@ -258,7 +260,8 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `no agent at ...; log the burner account in with burner login` | The burner account is logged out or not set up |
 | `the agent closed the connection without an answer (wrong uid? ...)` | The agent serves a different uid; check its log |
 | `pick a burner account with --user: ...` | More than one burner account exists |
-| `connect to Screen Sharing on 127.0.0.1:5900: ...` | Turn on Screen Sharing in System Settings > General > Sharing |
+| `Screen Sharing is off` or `connect to Screen Sharing on 127.0.0.1:5900: ...` | Turn on Screen Sharing in System Settings > General > Sharing |
+| `... is served by uid N, not by USER` | Something other than the burner account's agent made its socket |
 | `Screen Sharing refused the password for USER` | The stored password no longer matches the account; delete the account and create it again |
 | `no keychain item burner-vnc for USER` | The account's password is gone from your keychain; delete the account and create it again |
 | `... is not on any display; coordinates are points, not screenshot pixels` | Convert screenshot pixels with the mapping `shot` prints |

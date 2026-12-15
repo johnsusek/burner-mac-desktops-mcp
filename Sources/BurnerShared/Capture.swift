@@ -9,7 +9,11 @@ extension Burner {
   public static func displays(user: String) async throws -> [Display] {
     let response = try await send("displays", user: user)
     guard response.ok else { throw BurnerError.refused(response.output) }
-    return try JSONDecoder().decode([Display].self, from: Data(response.output.utf8))
+    let all = try JSONDecoder().decode([Display].self, from: Data(response.output.utf8))
+    // The agent runs as the burner account, so its frames are checked before they size a capture.
+    let bounds = CGRect(x: -100_000, y: -100_000, width: 200_000, height: 200_000)
+    guard all.allSatisfy({ $0.frame.size.width >= 1 && $0.frame.size.height >= 1 && bounds.contains($0.frame) }) else { throw BurnerError.refused("the agent reported unusable displays: \(response.output)") }
+    return all
   }
 
   // The framebuffer is the union of the displays at one scale. Displays at different scales have no single mapping,
@@ -23,6 +27,7 @@ extension Burner {
 
   static func captureArea(_ viewer: Viewer, _ area: CGRect, _ layout: (origin: CGPoint, scale: Double)) throws -> Canvas {
     let pixels = { (value: Double) in Int((value * layout.scale).rounded()) }
+    guard pixels(area.width) >= 1, pixels(area.height) >= 1 else { throw BurnerError.refused("\(area) is smaller than a pixel") }
     return try viewer.capture(x: pixels(area.minX - layout.origin.x), y: pixels(area.minY - layout.origin.y), width: pixels(area.width), height: pixels(area.height))
   }
 
