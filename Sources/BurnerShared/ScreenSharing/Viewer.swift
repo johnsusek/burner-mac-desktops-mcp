@@ -56,8 +56,12 @@ public final class Viewer {
     try request(canvas, incremental: false)
     setTimeout(timeout)
     var covered = 0
+    let size = (self.width, self.height)
 
-    while covered < width * height { covered += try applyUpdate(&canvas) ?? 0 }
+    while covered < width * height {
+      covered += try applyUpdate(&canvas) ?? 0
+      guard (self.width, self.height) == size else { throw BurnerError.screenSharing("the burner session's displays changed during the capture") }
+    }
 
     return canvas
   }
@@ -85,6 +89,14 @@ public final class Viewer {
       for _ in 0..<number(try receive(3).dropFirst()) {
         let header = try receive(12)
         let encoding = number(header[8..<12])
+
+        // DesktopSize (-223): the framebuffer is now the rectangle's size, with no pixels following.
+        if encoding == 0xffff_ff21 {
+          width = number(header[4..<6])
+          height = number(header[6..<8])
+          continue
+        }
+
         guard encoding == 0 else { throw BurnerError.screenSharing("Screen Sharing sent encoding \(encoding), not raw") }
         covered += try drawRect(x: number(header[0..<2]), y: number(header[2..<4]), width: number(header[4..<6]), height: number(header[6..<8]), into: &canvas)
       }

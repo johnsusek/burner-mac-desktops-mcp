@@ -139,12 +139,33 @@ public enum ScreenSharing {
     _ = try viewer.receive(number(try viewer.receive(2)))
 
     // Viewer info as Screen Sharing.app sends it, then plain RFB in place of its 0x12 stream encryption setup:
-    // 32-bit little-endian pixels with red, green and blue at shifts 16, 8 and 0, in raw encoding only.
+    // 32-bit little-endian pixels with red, green and blue at shifts 16, 8 and 0, in raw encoding, plus DesktopSize.
     try viewer.send(hexBytes("2100003e0001000000020000000700000001000000000000001b0000000200000001b0000c0390000000000040000000000000000000000000000000000000000000"))
     try viewer.send([0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0])
-    try viewer.send([2, 0, 0, 1, 0, 0, 0, 0])
+    try viewer.send([2, 0, 0, 2, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x21])
     viewer.width = number(size[0..<2])
     viewer.height = number(size[2..<4])
-    return viewer
+
+    // The size above is the console's. When the chosen session's displays differ, the first update is a DesktopSize
+    // rectangle alone, and the server then answers only a request for the whole new framebuffer. It can drop that
+    // request while it is still resizing, so the request repeats until pixels come.
+    var probe = Canvas(x: 0, y: 0, width: 1, height: 1)
+    try viewer.request(probe, incremental: false)
+    let deadline = Date().addingTimeInterval(30)
+    var asked = Date.distantFuture
+
+    while Date() < deadline {
+      if viewer.readable(within: 0.1), let covered = try viewer.applyUpdate(&probe) {
+        if covered > 0 { return viewer }
+        asked = .distantPast
+      }
+
+      if Date().timeIntervalSince(asked) > 0.25 {
+        try viewer.send([3, 0, 0, 0, 0, 0] + be16(viewer.width) + be16(viewer.height))
+        asked = Date()
+      }
+    }
+
+    throw BurnerError.screenSharing("Screen Sharing never sent the \(viewer.width)x\(viewer.height) framebuffer of \(user)'s session")
   }
 }

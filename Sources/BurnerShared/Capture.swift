@@ -102,6 +102,7 @@ extension Burner {
           try await offThread {
             let viewer = try ScreenSharing.attach(user: user, password: password)
             var canvas = try captureArea(viewer, area, try framebufferLayout(viewer, displays))
+            let size = (viewer.width, viewer.height)
             let interval = 1 / Double(fps)
             var waiting = false
 
@@ -114,6 +115,7 @@ extension Burner {
               }
 
               if viewer.readable(within: interval), try viewer.applyUpdate(&canvas) != nil { waiting = false }
+              guard (viewer.width, viewer.height) == size else { throw BurnerError.screenSharing("the burner session's displays changed during the stream") }
 
               continuation.yield(frame(try encode(resized(canvas.image, width: width, height: height), as: "public.jpeg", quality: 0.6), image))
               let rest = interval - Date().timeIntervalSince(started)
