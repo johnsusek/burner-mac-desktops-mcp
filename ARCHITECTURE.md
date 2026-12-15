@@ -56,7 +56,18 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | Do Not Disturb shortcut | Binds symbolic hotkey 175 to ctrl-option-cmd-D |
 | Input settings | Copies your keyboard, mouse and trackpad preferences into the account's preference files |
 
-`burner delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing and `burneraccounts` groups, runs `sysadminctl -deleteUser`, and removes its shared folder. The client deletes the keychain item last.
+`burner delete USER` logs the account out first if its agent answers. `account.sh delete` then waits up to 15 seconds for the session to end, removes the account from the Screen Sharing and `burneraccounts` groups, and runs `sysadminctl -deleteUser`. After that it removes what `sysadminctl` leaves behind:
+
+| Leftover | Where |
+| --- | --- |
+| Background processes | Anything still running as the account's uid, and its launchd user domain |
+| Shared folder | `/Users/Shared/burner/USER` |
+| Wallpaper cache | `/private/var/db/Wallpapers/<account UUID>` |
+| launchd overrides | `/private/var/db/com.apple.xpc.launchd/disabled.<uid>.plist`, which the next account given the same uid would inherit |
+| Recent users | The account's name in `RecentUsers` of `/Library/Preferences/com.apple.loginwindow` |
+| Temp folders | The uid's folders in `/private/var/folders` |
+
+The client deletes the keychain item last.
 
 ## MCP server
 

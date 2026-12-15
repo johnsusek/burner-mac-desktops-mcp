@@ -180,11 +180,16 @@ EOF
   echo "set up $NAME for uid $OWNER"
 }
 
-# Only accounts `create` made, and only while logged out, so no session loses its work.
+# Only accounts `create` made, and only while logged out, so no session loses its work. sysadminctl leaves the
+# account's background processes, wallpaper cache, launchd overrides and temp folders behind, and the next account
+# given the same uid would inherit the overrides, so those go too, with its name in the login window's recent users.
 delete() {
   dseditgroup -o checkmember -m "$NAME" "$GROUP" >/dev/null 2>&1 || { echo "$NAME is not a burner account (not in $GROUP)"; exit 1; }
-  local uid
+  local uid guid login count index recent folder kept=()
   uid=$(id -u "$NAME")
+  [ "$uid" -gt 500 ] || { echo "$NAME is a system account"; exit 1; }
+  guid=$(dscl . -read "/Users/$NAME" GeneratedUID | awk '{ print $2 }')
+  [[ "$guid" =~ ^[0-9A-F-]{36}$ ]] || { echo "could not read $NAME's GeneratedUID"; exit 1; }
 
   for _ in $(seq 15); do
     launchctl print "gui/$uid" >/dev/null 2>&1 || break
@@ -195,7 +200,25 @@ delete() {
   dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing
   dseditgroup -o edit -d "$NAME" -t user "$GROUP"
   sysadminctl -deleteUser "$NAME"
-  rm -rf "${SHARED:?}/$NAME"
+  ! dscl . -read "/Users/$NAME" >/dev/null 2>&1 || { echo "sysadminctl did not delete $NAME"; exit 1; }
+  # Nothing can start as the account any more, so once its processes are gone nothing races the removals below.
+  launchctl bootout "user/$uid" 2>/dev/null || true
+  pkill -KILL -U "$uid" || true
+  rm -rf "${SHARED:?}/$NAME" "/private/var/db/Wallpapers/$guid" "/private/var/db/com.apple.xpc.launchd/disabled.$uid.plist"
+  login=/Library/Preferences/com.apple.loginwindow
+  count=$(plutil -extract RecentUsers raw "$login.plist" 2>/dev/null || echo 0)
+
+  for ((index = 0; index < count; index++)); do
+    recent=$(plutil -extract "RecentUsers.$index" raw "$login.plist")
+    [ "$recent" = "$NAME" ] || kept+=("$recent")
+  done
+
+  [ "${#kept[@]}" = "$count" ] || defaults write "$login" RecentUsers -array ${kept[@]+"${kept[@]}"}
+
+  # macOS marks temp folders no-unlink. Only folders have the mark cleared, because a file there can be a hard link to anything.
+  for folder in $(find /private/var/folders -mindepth 2 -maxdepth 2 -user "$uid"); do
+    { find "$folder" -type d -exec chflags nosunlnk {} + && rm -rf "${folder:?}"; } || echo "could not remove $NAME's temp folder $folder"
+  done
 }
 
 case $ACTION in
