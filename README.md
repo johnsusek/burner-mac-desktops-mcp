@@ -124,6 +124,8 @@ These run in your account and work while the burner account is logged out. Each 
 | --- | --- |
 | `login` | Logs the burner account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every burner account. |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the session to end |
+| `tunnel` | Prints `ssh -N -L 5901:127.0.0.1:5900 YOU@HOST.local`, which forwards `localhost:5901` to Screen Sharing. Needs Remote Login on. Run it here or on another Mac |
+| `vnc` | Prints `vnc://USER@localhost:5901`, the burner account's Screen Sharing URL through `tunnel`, since Screen Sharing.app won't connect to its own Mac. Choose "Log in as yourself" and use the password from `security find-generic-password -s burner-vnc -a USER -w` |
 | `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
 | `display` | Prints the burner user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
 

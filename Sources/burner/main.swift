@@ -1,6 +1,7 @@
 import func BurnerCore.rect
 import Foundation
 import BurnerShared
+import SystemConfiguration
 
 let usage = """
   usage: burner [--user USER] <command> [args]
@@ -32,6 +33,8 @@ let usage = """
     update                         replace the running agent with the one published by build.sh
     login                          log the burner account in over Screen Sharing and wait for its agent
     logout                         quit every app in the burner account and log it out
+    tunnel                         print an ssh command that forwards localhost:5901 to Screen Sharing
+    vnc                            print a Screen Sharing URL for the burner account, through `tunnel`
     mcp                            serve these commands as MCP tools over stdio
   """
 
@@ -96,6 +99,20 @@ do {
   user = try burnerUser(namedUser)
 } catch {
   fail("\(error)")
+}
+
+// Screen Sharing.app refuses to connect to its own Mac, so the URL goes through a local port that ssh forwards.
+if ["vnc", "tunnel"].contains(command) {
+  guard args.isEmpty else { fail("usage: \(command)") }
+
+  if command == "vnc" {
+    print("vnc://\(user)@localhost:5901")
+    exit(0)
+  }
+
+  guard let host = SCDynamicStoreCopyLocalHostName(nil) else { fail("this Mac has no local hostname; set one in System Settings > General > Sharing") }
+  print("ssh -N -L 5901:127.0.0.1:5900 \(NSUserName())@\(host).local")
+  exit(0)
 }
 
 // Session commands talk to Screen Sharing from this account, so they work while the burner account is logged out.
