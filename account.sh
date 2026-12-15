@@ -9,7 +9,8 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 SHARED=/Users/Shared/burner
 OWNER_FILES=$SHARED/owner-files
 LABEL=net.johnsolo.burner.agent
-# Every account `create` makes joins this group, and setup and delete refuse accounts outside it.
+# Every account `create` makes has this group as its primary group, keeping it out of staff, and setup and delete
+# refuse accounts outside it.
 GROUP=burneraccounts
 ACTION=${1:-}
 NAME=${2:-}
@@ -72,19 +73,20 @@ rollback() {
 # A new account, standard unless --admin, that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
-  local password result version build home key
+  local password result gid version build home key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
   # It goes into a dscl command stream below, so only the letters and digits `burner create` makes get through.
   [[ "$password" =~ ^[A-Za-z0-9]{24}$ ]] || { echo "the burner-vnc keychain item for $NAME is not 24 letters and digits"; exit 1; }
+  dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Burner accounts" "$GROUP"
+  gid=$(dscl . -read "/Groups/$GROUP" PrimaryGroupID | awk '{ print $2 }')
   # The password goes in through dscl below, so it never shows in ps; sysadminctl warns that such an account can't unlock FileVault.
-  sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin} 2>&1 | { grep -v "No clear text password" || true; }
+  sysadminctl -addUser "$NAME" -fullName "$NAME" -GID "$gid" ${ADMIN:+-admin} 2>&1 | { grep -v "No clear text password" || true; }
   trap rollback EXIT
   # dscl exits 0 when a command in its stream fails, so its output is checked instead.
   result=$(printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . 2>&1)
   [[ "$result" != *Error* ]] || { echo "dscl could not set $NAME's password"; exit 1; }
   createhomedir -c -u "$NAME" >/dev/null
   dseditgroup -o edit -a "$NAME" -t user com.apple.access_screensharing
-  dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Burner accounts" "$GROUP"
   dseditgroup -o edit -a "$NAME" -t user "$GROUP"
 
   # The keys a new account on macOS 27.2.1 holds once someone has clicked through Setup Assistant.
@@ -129,7 +131,7 @@ setup() {
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
   plist="$home/Library/LaunchAgents/$LABEL.plist"
   if [ -L "$SHARED/$NAME" ] || { [ -e "$SHARED/$NAME" ] && [ "$(stat -f %u "$SHARED/$NAME")" != "$uid" ]; }; then rm -rf "${SHARED:?}/$NAME"; fi
-  install -d -o "$NAME" -g staff -m 755 "$SHARED/$NAME"
+  install -d -o "$NAME" -g "$GROUP" -m 755 "$SHARED/$NAME"
   chmod -N "$SHARED/$NAME"
   launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
   sudo -u "$NAME" mkdir -p "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs" "$home/Library/Preferences/ByHost"

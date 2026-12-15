@@ -10,7 +10,7 @@ let instructions = """
   If a tool finds no agent, call `login`.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead. AppleScript that stays in-process, such as `set the clipboard to`, is fine.
   `run` runs zsh as the burner user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
-  A burner account can read the person's files but not write them. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
+  A burner account can't open the person's home folder. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
   """
 
 let number: Value = ["type": "number"]

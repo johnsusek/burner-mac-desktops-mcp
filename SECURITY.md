@@ -16,6 +16,7 @@ Burner runs `account.sh` as root through `sudo`, makes burner accounts (admins w
 
 - Another local account sends commands to a burner account's agent.
 - Code running as you, or as a burner account, gets root without someone typing a password into `sudo`.
+- A burner account reads files inside your home folder.
 - A burner account writes to files outside its home folder and its folder in `/Users/Shared/burner`.
 - A burner password leaves your login keychain for anything other than Screen Sharing on 127.0.0.1.
 

@@ -228,6 +228,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - A `create` that fails after the account exists deletes the account again.
 - `--user` and the MCP `user` argument must name an existing burner account.
 - `setup` and `delete` refuse accounts outside the `burneraccounts` group, which only `create` adds to. `delete` also refuses if the session is still running 15 seconds after logout.
+- A burner account's primary group is `burneraccounts`, not `staff`, so it can't enter your home folder (mode 750, group `staff`) or write folders that are group-writable by `staff`, such as Homebrew's.
 - Burner accounts are in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
 - `run` executes any shell command as the burner user, and the agent holds that session's Accessibility permission.
 
