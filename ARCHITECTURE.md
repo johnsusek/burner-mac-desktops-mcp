@@ -205,7 +205,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 ### Socket
 
-- `account.sh` makes `/Users/Shared/burner` belong to root, mode 755, before every action (and `build.sh` runs `sudo account.sh prepare` when it doesn't yet). Nobody else can put an entry there, so no one can plant a link where root later makes an account's folder, and because `/Users/Shared` is sticky, no one but root can swap the folder itself.
+- `account.sh` makes `/Users/Shared/burner` belong to root, mode 755, before every action (and `build.sh` runs `sudo account.sh prepare` when it doesn't yet). Nobody else can put an entry there, so no one can plant a link where root later makes an account's folder, and because `/Users/Shared` is sticky, no one but root can swap the folder itself. A shared folder root doesn't own is moved aside rather than adopted, and ACLs come off it, `owner-files` and each account's folder.
 - Inside it, `owner-files` belongs to your account and holds the published agent and the `drop` folder.
 - `account.sh setup` gives each burner account a folder in the shared folder that only that account can write, so no other account can put a socket where its agent's should be.
 - It starts the agent with `--allow-uid` set to the uid that ran sudo.

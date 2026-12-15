@@ -3,6 +3,8 @@
 # Signs with BURNER_IDENTITY or the keychain's first Developer ID Application identity.
 # Usage: ./build.sh
 set -euo pipefail
+# Other accounts may be able to write folders on the caller's PATH, and sudo keeps that PATH.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 DIR="$(cd "$(dirname "$0")" && pwd)"
 SHARED=/Users/Shared/burner
 OWNER_FILES=$SHARED/owner-files

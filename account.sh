@@ -4,6 +4,8 @@
 # account's keychain (service burner-vnc), so it never appears in a command line.
 # Usage: sudo /usr/local/libexec/burner/account.sh prepare | create USER [--admin] | setup USER | delete USER < input-settings.plist
 set -euo pipefail
+# sudo keeps the caller's PATH, whose folders other accounts may be able to write.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 SHARED=/Users/Shared/burner
 OWNER_FILES=$SHARED/owner-files
 LABEL=net.johnsolo.burner.agent
@@ -25,16 +27,24 @@ fi
 
 # The shared folder belongs to root, so nobody can plant a link where root later makes an account's folder. Its
 # owner-files folder holds what the owner publishes: the agent build and apps on their way into an account.
-# Once root owns the shared folder, the owner can no longer swap it, because /Users/Shared is sticky.
+# Once root owns the shared folder, the owner can no longer swap it, because /Users/Shared is sticky. A shared
+# folder root doesn't own may hold anything another account planted, so it is moved aside rather than adopted, and
+# ACLs come off because chown and chmod keep them.
 prepare() {
+  if [ -L "$SHARED" ] || { [ -e "$SHARED" ] && [ "$(stat -f %u "$SHARED")" != 0 ]; }; then
+    mv "$SHARED" "$(mktemp -u "$SHARED.untrusted.XXXXXX")"
+  fi
+
   [ -e "$SHARED" ] || mkdir -m 755 "$SHARED"
-  chown -h root:wheel "$SHARED"
-  chmod -h 755 "$SHARED"
-  [ -d "$SHARED" ] && [ ! -L "$SHARED" ] || { echo "$SHARED is not a folder"; exit 1; }
-  [ ! -L "$OWNER_FILES" ] || rm -f "$OWNER_FILES"
+  [ -d "$SHARED" ] || { echo "$SHARED is not a folder"; exit 1; }
+  chown root:wheel "$SHARED"
+  chmod 755 "$SHARED"
+  chmod -N "$SHARED"
+  if [ -L "$OWNER_FILES" ] || { [ -e "$OWNER_FILES" ] && [ "$(stat -f %u "$OWNER_FILES")" != "$OWNER" ]; }; then rm -rf "$OWNER_FILES"; fi
   [ -d "$OWNER_FILES" ] || mkdir "$OWNER_FILES"
   chown "$OWNER:staff" "$OWNER_FILES"
   chmod 755 "$OWNER_FILES"
+  chmod -N "$OWNER_FILES"
 }
 
 # Writes the dict entries on stdin as a property list at $1, as the account, so a link it planted there can't
@@ -62,12 +72,16 @@ rollback() {
 # A new account, standard unless --admin, that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
-  local password version build home key
+  local password result version build home key
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
+  # It goes into a dscl command stream below, so only the letters and digits `burner create` makes get through.
+  [[ "$password" =~ ^[A-Za-z0-9]{24}$ ]] || { echo "the burner-vnc keychain item for $NAME is not 24 letters and digits"; exit 1; }
   # The password goes in through dscl below, so it never shows in ps; sysadminctl warns that such an account can't unlock FileVault.
   sysadminctl -addUser "$NAME" -fullName "$NAME" ${ADMIN:+-admin} 2>&1 | { grep -v "No clear text password" || true; }
   trap rollback EXIT
-  printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . >/dev/null
+  # dscl exits 0 when a command in its stream fails, so its output is checked instead.
+  result=$(printf 'passwd /Users/%s %s\n' "$NAME" "$password" | dscl . 2>&1)
+  [[ "$result" != *Error* ]] || { echo "dscl could not set $NAME's password"; exit 1; }
   createhomedir -c -u "$NAME" >/dev/null
   dseditgroup -o edit -a "$NAME" -t user com.apple.access_screensharing
   dseditgroup -o read "$GROUP" >/dev/null 2>&1 || dseditgroup -o create -r "Burner accounts" "$GROUP"
@@ -114,8 +128,9 @@ setup() {
   uid=$(id -u "$NAME")
   home=$(dscl . -read "/Users/$NAME" NFSHomeDirectory | awk '{ print $2 }')
   plist="$home/Library/LaunchAgents/$LABEL.plist"
-  [ ! -L "$SHARED/$NAME" ] || rm -f "$SHARED/$NAME"
+  if [ -L "$SHARED/$NAME" ] || { [ -e "$SHARED/$NAME" ] && [ "$(stat -f %u "$SHARED/$NAME")" != "$uid" ]; }; then rm -rf "${SHARED:?}/$NAME"; fi
   install -d -o "$NAME" -g staff -m 755 "$SHARED/$NAME"
+  chmod -N "$SHARED/$NAME"
   launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
   sudo -u "$NAME" mkdir -p "$home/Applications" "$home/Library/LaunchAgents" "$home/Library/Logs" "$home/Library/Preferences/ByHost"
   sudo -u "$NAME" rm -rf "$home/Applications/BurnerAgent.app"
