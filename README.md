@@ -80,6 +80,8 @@ burner create bench
 
 `create` generates a password, stores it in your login keychain, and asks for your `sudo` password in the terminal. It then makes a standard account (an admin one with `--admin`), installs the agent as a LaunchAgent, skips Setup Assistant, turns the screen saver off, copies your input settings, empties the Dock down to Finder and Trash, hides desktop widgets, logs the account in, turns Do Not Disturb on and sets a black wallpaper.
 
+A burner account gets the display layout your screens have when it logs in, and holds on to it when you change your screens later. To give burners a different resolution, set your own displays to it before you create them, and switch back once they're logged in.
+
 `setup` reinstalls the agent and copies your input settings again:
 
 ```sh
