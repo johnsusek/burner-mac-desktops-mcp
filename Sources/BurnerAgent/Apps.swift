@@ -1,4 +1,5 @@
 import AppKit
+import BurnerCore
 import Foundation
 
 func install(_ args: [String]) async throws -> String {
@@ -54,7 +55,17 @@ func openTarget(_ args: [String]) async throws -> String {
     return target
   }
 
-  guard let resolved = exists ? URL(fileURLWithPath: path) : appURL(target) else { throw CommandError("no URL, file or app named '\(target)'") }
+  guard var resolved = exists ? URL(fileURLWithPath: path) : appURL(target) else { throw CommandError("no URL, file or app named '\(target)'") }
+  // The client removes its copy in the shared folder once this returns, so the account opens a copy of its own.
+  if resolved.standardizedFileURL.path.hasPrefix(dropFolder + "/") {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("burner-open/\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let copy = folder.appendingPathComponent(resolved.lastPathComponent)
+    let result = try await runProcess("/usr/bin/ditto", [resolved.path, copy.path])
+    guard result.status == 0 else { throw CommandError("ditto failed: \(result.output)") }
+    resolved = copy
+  }
+
   if resolved.pathExtension == "app" { return try await launch(resolved) }
   _ = try await NSWorkspace.shared.open(resolved, configuration: NSWorkspace.OpenConfiguration())
   return resolved.path

@@ -10,7 +10,7 @@ let instructions = """
   If a tool finds no agent, call `login`.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead. AppleScript that stays in-process, such as `set the clipboard to`, is fine.
   `run` runs zsh as the burner user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
-  A burner account can't open the person's home folder. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
+  A burner account can't read the person's home folder, so `open` and `install` send it copies. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
   """
 
 let number: Value = ["type": "number"]
@@ -113,7 +113,7 @@ let tools: [ToolDefinition] = [
   agent("type", "Types text, sending newlines as Return and tabs as Tab.", ["text": ["type": "string"]], required: ["text"], annotations: additive) { input, _ in
     [try text(input, "text")]
   },
-  agent("open", "Opens a URL, a file path, a bundle id or an app name, tried in that order.", ["target": ["type": "string"]], required: ["target"], annotations: Tool.Annotations(destructiveHint: false, openWorldHint: true)) { input, _ in
+  agent("open", "Opens a URL, a file path, a bundle id or an app name, tried in that order; a file in the person's home folder opens as a copy.", ["target": ["type": "string"]], required: ["target"], annotations: Tool.Annotations(destructiveHint: false, openWorldHint: true)) { input, _ in
     [try text(input, "target")]
   },
   agent("activate", "Brings a running app, named by its name or bundle id, to the front.", ["app": ["type": "string"]], required: ["app"], annotations: idempotent) { input, _ in

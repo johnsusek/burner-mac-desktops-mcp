@@ -236,7 +236,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 - Captures come over Screen Sharing from your account, so the agent needs no Screen Recording permission. Screenshots stay in your account and are never written to the shared folder.
 - `update` installs the published agent only if it meets the running agent's designated code requirement (same bundle id and signer) under strict validation. Anything else would lose the Accessibility grant or be someone else's code.
-- `install` stages the bundle in `/Users/Shared/burner/owner-files/drop`, which every local account can read, and removes it once the agent has its own copy or the command fails. The agent standardizes the path so `Foo.app/Contents/..` can't name `~/Applications` itself.
+- `install`, and `open` given a file in your home folder, stage it in `/Users/Shared/burner/owner-files/drop`, which every local account can read, and remove it once the agent has its own copy (in `~/Applications` or under `$TMPDIR/burner-open`) or the command fails. The agent standardizes the path so `Foo.app/Contents/..` can't name `~/Applications` itself.
 
 ## Files and paths
 
@@ -246,7 +246,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `/usr/local/libexec/burner/account.sh` | Root | Root script |
 | `/Users/Shared/burner/` | Root | Shared folder |
 | `/Users/Shared/burner/owner-files/BurnerAgent.app` | You (published) | Agent copied into burner accounts |
-| `/Users/Shared/burner/owner-files/drop/` | You | Apps in transit for `install` |
+| `/Users/Shared/burner/owner-files/drop/` | You | Files in transit for `install` and `open` |
 | `/Users/Shared/burner/USER/agent.sock` | Burner | Agent socket |
 | `~/Applications/BurnerAgent.app` | Burner | Installed agent |
 | `~/Library/LaunchAgents/net.johnsolo.burner.agent.plist` | Burner | LaunchAgent |

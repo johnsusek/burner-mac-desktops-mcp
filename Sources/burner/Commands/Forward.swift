@@ -34,8 +34,10 @@ func usersReport(machineReadable: Bool = false) async -> String {
 func forward(_ command: String, _ args: [String], user: String) async throws -> String {
   var args = args
   if command == "install" { args = [try publish(app: args[0])] }
-  // Every local account can read the shared folder, so the app's copy goes once the agent has its own, or the command fails.
-  defer { if command == "install" { try? FileManager.default.removeItem(atPath: args[0]) } }
+  if command == "open", let file = homeFile(args[0]) { args = [try publish(file)] }
+  let published = args.first.map { $0.hasPrefix(dropFolder + "/") } ?? false
+  // Every local account can read the shared folder, so the copy goes once the agent has its own, or the command fails.
+  defer { if published { try? FileManager.default.removeItem(atPath: args[0]) } }
   // A device that reconnects makes every session write its input settings again, so the burner copy stays current.
   // An agent too old to take them gets them on the first command after its update.
   if command != "update" { try await Burner.syncInputs(user: user) }
@@ -44,11 +46,23 @@ func forward(_ command: String, _ args: [String], user: String) async throws -> 
   return response.output.hasSuffix("\n") ? String(response.output.dropLast()) : response.output
 }
 
-// Apps go to the burner account through the shared folder, which it can read but not this account's home.
+// A file in this account's home, which burner accounts can't read, so `open` sends a copy.
+func homeFile(_ target: String) -> URL? {
+  guard target.hasPrefix("/") else { return nil }
+  let url = URL(fileURLWithPath: target).standardizedFileURL
+  guard url.path.hasPrefix(NSHomeDirectory() + "/"), FileManager.default.fileExists(atPath: url.path) else { return nil }
+  return url
+}
+
 func publish(app path: String) throws -> String {
   let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
   guard FileManager.default.fileExists(atPath: source.appendingPathComponent("Contents/Info.plist").path) else { throw BurnerError.refused("not an app bundle: \(path)") }
-  let drop = URL(fileURLWithPath: ownerFiles + "/drop")
+  return try publish(source)
+}
+
+// Files go to the burner account through the shared folder, which it can read but not this account's home.
+func publish(_ source: URL) throws -> String {
+  let drop = URL(fileURLWithPath: dropFolder)
   let destination = drop.appendingPathComponent(source.lastPathComponent)
 
   do {
@@ -57,7 +71,7 @@ func publish(app path: String) throws -> String {
     try FileManager.default.copyItem(at: source, to: destination)
   } catch {
     try? FileManager.default.removeItem(at: destination)
-    throw BurnerError.refused("could not copy \(path) to \(drop.path): \(error.localizedDescription)")
+    throw BurnerError.refused("could not copy \(source.path) to \(drop.path): \(error.localizedDescription)")
   }
 
   return destination.path

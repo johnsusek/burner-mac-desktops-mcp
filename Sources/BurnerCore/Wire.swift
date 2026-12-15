@@ -7,6 +7,8 @@ public let sharedRoot = "/Users/Shared/burner"
 
 // The owner's folder inside the root-owned shared folder: the published agent and apps on their way into an account.
 public let ownerFiles = "\(sharedRoot)/owner-files"
+// Files on their way into a burner account, for `install` and `open`.
+public let dropFolder = "\(ownerFiles)/drop"
 
 // Each burner account's folder is made by `account.sh setup` and only that account can write it,
 // so no other account can put a socket where its agent's should be.

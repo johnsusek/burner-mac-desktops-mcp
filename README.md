@@ -151,7 +151,7 @@ These run in your account and work while the burner account is logged out. Each 
 
 | Command | Behavior |
 | --- | --- |
-| `open TARGET` | Opens a URL, a file path (`~` expanded), a bundle id or an app name, tried in that order |
+| `open TARGET` | Opens a URL, a file path (`~` expanded), a bundle id or an app name, tried in that order. A file in your home folder, which burner accounts can't read, opens as a copy in the burner account's temporary folder |
 | `activate APP` | Brings a running app (by name or bundle id) to the front |
 | `close` | Closes every app's windows, menu-bar apps' too, leaving the apps running |
 | `windows [APP]` | Lists windows of every regular app, or of one app, as `App [index] x,y,w,h "title"` |
