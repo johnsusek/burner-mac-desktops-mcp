@@ -53,22 +53,32 @@ extension Burner {
       return "already logged in"
     }
 
-    try await startSession(user: user, timeout: timeout)
-    return "logged in \(user), \(try await settle(user: user, quiet: 8))"
+    let display = try await startSession(user: user, timeout: timeout)
+    return "logged in \(user), \(display), \(try await settle(user: user, quiet: 8))"
   }
 
-  // Creates the GUI session over Screen Sharing and returns once its agent answers with Accessibility. The viewer
-  // pulls one small frame and detaches.
-  static func startSession(user: String, timeout: TimeInterval = 60) async throws {
+  // Creates the GUI session over Screen Sharing and returns once its agent answers with Accessibility, saying what
+  // became of the owner's display settings. The viewer pulls one small frame and detaches.
+  static func startSession(user: String, timeout: TimeInterval = 60) async throws -> String {
     // The login writes the account's saved input settings to the shared devices, so an old copy would undo changes made since.
     guard syncedDigest(user) == InputSettings.digest(try InputSettings.snapshot()) else { throw BurnerError.refused("your keyboard, mouse or trackpad settings changed since \(user) got its copy, and its login would put the old ones back on your devices; run `burner setup \(user)` first") }
+    let display = Result { try DisplaySettings.read() }
     let password = try ScreenSharing.password(user: user)
     _ = try await offThread { try ScreenSharing.attach(user: user, password: password).capture(x: 0, y: 0, width: 64, height: 64) }
-    guard let report = try await waitForAgent(user: user, timeout: timeout) else {
-      throw try await agentStartupError(user: user, timeout: timeout, message: "logged in \(user)")
+    let report = try await waitForAgent(user: user, timeout: timeout)
+    // loginwindow makes the account the console user before it starts the account's agents, and the brightness daemon
+    // loads that account's display profile within milliseconds, so the owner's settings go into that profile now.
+    var kept = "kept Night Shift, True Tone and auto-brightness"
+
+    do {
+      try display.get().restore()
+    } catch {
+      kept = "could not keep Night Shift, True Tone and auto-brightness (\(error))"
     }
 
+    guard let report else { throw try await agentStartupError(user: user, timeout: timeout, message: "logged in \(user)") }
     try await requireAccessibility(user: user, report: report)
+    return kept
   }
 
   // The System Settings notices keep arriving for a while after login, so this sweeps for up to 30 seconds, stopping

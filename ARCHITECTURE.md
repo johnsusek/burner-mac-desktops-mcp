@@ -127,6 +127,16 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 - Before every agent command except `update`, the client compares a SHA-256 of your current settings with that digest and sends them again if they differ.
 - `login` refuses if your settings changed since the last copy, because the burner login would write the old ones back to the shared devices.
 
+## Display settings
+
+After a burner login, the Mac's console user is the burner account: loginwindow sets `State:/Users/ConsoleUser` on every login, including Screen Sharing ones, and root can't set it back because only loginwindow and logind hold the entitlement to write that key. `corebrightnessd` stores Night Shift, True Tone and auto-brightness per account and loads the console user's profile, so a login would leave a new account's defaults on your display.
+
+- Before the login, the client reads the values in effect through the private CoreBrightness clients (`CBBlueLightClient`, `CBTrueToneClient`, `BrightnessSystemClient`). For Night Shift that is the mode, schedule, strength and whether it is on.
+- Once the account's agent answers, the client writes them into the profile the daemon uses by then, and reads them again to check they held.
+- The login output says `kept Night Shift, True Tone and auto-brightness`, or `could not keep` them with the reason. The login continues either way.
+- Changes you make in System Settings while a burner account is the console user are saved to that account's profile.
+- Other daemons that follow the console user, such as `sharingd` (AirDrop, Handoff) and `bluetoothd`, are not handled.
+
 ## Notification banners
 
 Do Not Disturb holds back most notifications, but System Settings notices still show and stay until dismissed. `dismiss` drags from 200 points left of the main display's right edge to the edge, 90 points down, and stops once a swipe changes less than about 1% of the 400x260 area below the menu bar at the top right. The notices keep arriving for a while after login, so `login` keeps one viewer on that area, compares it every second with how it looked once clear, and swipes only when it changes. It stops after 30 seconds, or once 8 seconds pass with no notice. A new account's first login brings its notices later, so `create` always watches the full 30 seconds, and turns on Do Not Disturb and bares the desktop before it starts.
@@ -269,6 +279,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `displays at different scales aren't supported` | Captures need every display at one scale |
 | `Setup Assistant is waiting in that session` | The LaunchAgent won't start until Setup Assistant is done |
 | `your keyboard, mouse or trackpad settings changed since USER got its copy` | Run `burner setup USER` before `login` |
+| `could not keep Night Shift, True Tone and auto-brightness (...)` | A CoreBrightness call failed on this macOS; set them again in System Settings > Displays |
 | `timed out after 60 seconds and was killed` | Run long `run` commands in the background with `nohup` |
 | `... is not signed like the running agent` | The published agent was signed by a different identity |
 | `USER's agent did not come back` (from `build.sh`) | See `~/Library/Logs/burner-agent.log` in that account |

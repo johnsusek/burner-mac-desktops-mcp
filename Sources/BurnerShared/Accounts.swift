@@ -31,12 +31,12 @@ extension Burner {
     }
 
     recordSync(user, inputs)
-    try await startSession(user: user)
+    let display = try await startSession(user: user)
     try await toggleDoNotDisturb(user: user)
     let desktop = try await send("desktop", [], user: user)
     guard desktop.ok else { throw BurnerError.refused(desktop.output) }
     // A first login's notices come later than usual, so its sweep runs the whole window.
-    return "logged in \(user), turned on Do Not Disturb, \(desktop.output), \(try await settle(user: user, quiet: .infinity))"
+    return "logged in \(user), \(display), turned on Do Not Disturb, \(desktop.output), \(try await settle(user: user, quiet: .infinity))"
   }
 
   // The published agent, opened through LaunchServices so the check reads its own grant rather than this process's.

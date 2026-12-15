@@ -170,6 +170,7 @@ These run in your account and work while the burner account is logged out. Each 
 - **One command at a time.** A slow `run` delays every other command.
 - **Client timeout.** The client waits up to 90 seconds for an answer.
 - **Login guard.** `login` refuses if your input settings changed since the burner account's last copy, because its login would write the old ones back to the shared devices. Run `burner setup USER` first.
+- **Display settings.** A burner login makes that account the Mac's console user, and macOS then loads its Night Shift, True Tone and auto-brightness settings onto your display. `login` and `create` read yours first and put them back.
 
 ## Coordinates and captures
 
