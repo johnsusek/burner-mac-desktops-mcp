@@ -69,6 +69,9 @@ func handle(_ request: Request) async -> Response {
       try need(args, 0, "close")
       return Response(ok: true, output: closeWindows())
     case "activate": try activate(args)
+    case "dismiss":
+      try need(args, 0, "dismiss")
+      return Response(ok: true, output: String(try await dismissNotices()))
 
     case "move":
       try need(args, 1, "move X,Y")

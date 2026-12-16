@@ -87,8 +87,8 @@ let tools: [ToolDefinition] = [
   agent("display", "Reports the burner user, whether its agent may post events, and each display's origin, size in points and scale.", annotations: readOnly),
   shotTool,
   streamTool,
-  burnerTool("dismiss", "Swipes notification banners off the top right of the main display.", annotations: additive) { _, user in
-    [reply("dismissed \(try await Burner.dismissBanners(user: user)) banners")]
+  burnerTool("dismiss", "Closes every notification banner and stack on the burner screen.", annotations: additive) { _, user in
+    [reply("dismissed \(try await Burner.dismissNotices(user: user)) notices")]
   },
   agent("move", "Moves the pointer to a pixel.", pixel, required: ["x", "y"], annotations: idempotent) { input, user in
     [try point(input, user)]

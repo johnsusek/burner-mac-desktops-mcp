@@ -39,7 +39,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 | macOS 15 or later | `platforms: [.macOS(.v15)]` in `Package.swift`, `LSMinimumSystemVersion` 15.0 for the agent |
 | Swift 6 toolchain | `swift-tools-version: 6.0` (sources compile in Swift 5 language mode) |
 | A Developer ID Application signing identity in your keychain | `build.sh` signs the agent and client with hardened runtime; override with `BURNER_IDENTITY` |
-| Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots, streams and banner dismissal all go through `127.0.0.1:5900` |
+| Screen Sharing turned on (System Settings > General > Sharing) | Login, screenshots and streams all go through `127.0.0.1:5900` |
 | An admin account you can `sudo` from | Creating, setting up and deleting burner accounts runs `account.sh` as root |
 | A terminal for `create`, `setup` and `delete` | `sudo` reads your password from it |
 | `~/.local/bin` on your `PATH` | Where `build.sh` installs the `burner` client |
@@ -122,7 +122,7 @@ These run in your account and work while the burner account is logged out. Each 
 
 | Command | Behavior |
 | --- | --- |
-| `login` | Logs the burner account in over Screen Sharing and waits up to 60 s for its agent, then swipes away notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and prints `already logged in`. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every burner account. |
+| `login` | Logs the burner account in over Screen Sharing and waits up to 60 s for its agent, then dismisses notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and dismisses the notices on screen. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every burner account. |
 | `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the session to end |
 | `tunnel` | Prints `ssh -N -L 5901:127.0.0.1:5900 YOU@HOST.local`, which forwards `localhost:5901` to Screen Sharing. Needs Remote Login on. Run it here or on another Mac |
 | `vnc` | Prints `vnc://USER@localhost:5901`, the burner account's Screen Sharing URL through `tunnel`, since Screen Sharing.app won't connect to its own Mac. Choose "Log in as yourself" and use the password from `security find-generic-password -s burner-vnc -a USER -w` |
@@ -135,7 +135,7 @@ These run in your account and work while the burner account is logged out. Each 
 | --- | --- |
 | `shot [x,y,w,h] [--1x] [--out FILE]` | Captures the main display, or a region that fits on one display, as PNG. Native scale by default, one pixel per point with `--1x`. Writes to `FILE` or `$TMPDIR/burner-shot-<ms>.png`, prints the path on stdout and the pixel-to-point mapping on stderr |
 | `stream [--count N] [--out DIR]` | Saves `N` (default 4) live JPEG frames of the main display at one pixel per point, about 4 per second, as `frame-0001.jpg`, `frame-0002.jpg`... in `DIR` or `$TMPDIR/burner-stream-<s>`. Prints each path as it is written. Frames keep coming while the screen is unchanged |
-| `dismiss` | Swipes notification banners off the top right of the main display until a swipe changes nothing, up to 30 swipes. Prints how many went |
+| `dismiss` | Closes every notification banner and stack on the burner screen. Prints how many went |
 
 ### Input commands
 

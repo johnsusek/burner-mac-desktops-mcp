@@ -50,7 +50,7 @@ extension Burner {
 
       try await syncInputs(user: user)
       try await requireAccessibility(user: user, report: report)
-      return "already logged in"
+      return "already logged in, dismissed \(try await dismissNotices(user: user)) notices"
     }
 
     let display = try await startSession(user: user, timeout: timeout)
@@ -85,7 +85,7 @@ extension Burner {
   // once `quiet` seconds pass without one. Then it closes the welcome windows login items show on every login
   // until someone finishes their onboarding.
   static func settle(user: String, quiet: TimeInterval) async throws -> String {
-    let dismissed = try await dismissBanners(user: user, duration: 30, quiet: quiet)
+    let dismissed = try await dismissNotices(user: user, duration: 30, quiet: quiet)
     let response = try await send("close", [], user: user)
     guard response.ok else { throw BurnerError.refused(response.output) }
     return "dismissed \(dismissed) notices, \(response.output)"

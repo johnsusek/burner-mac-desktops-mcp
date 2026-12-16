@@ -17,7 +17,7 @@ let usage = """
                                    display's scale, or 1x with --1x, to FILE or a temp file; prints the path,
                                    and on stderr how its pixels map to points
     stream [--count N] [--out DIR] save N live frames (default 4) as JPEGs in DIR or a temp folder; prints each path
-    dismiss                        swipe away the notification banners that Do Not Disturb lets through
+    dismiss                        close the notification banners that Do Not Disturb lets through
     move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y [COUNT] | rightclick X,Y [COUNT]
     scroll X,Y LINES               scroll by LINES (-500 to 500) at a point; negative scrolls content down
     pointer X,Y                    move the pointer and print where the session reads it back
@@ -150,7 +150,7 @@ if command == "dismiss" {
   guard args.isEmpty else { fail("usage: dismiss") }
 
   do {
-    print("dismissed \(try await Burner.dismissBanners(user: user)) banners")
+    print("dismissed \(try await Burner.dismissNotices(user: user)) notices")
   } catch {
     fail("\(error)")
   }

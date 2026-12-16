@@ -10,7 +10,7 @@ burner --- JSON over a Unix socket ----> BurnerAgent (LaunchAgent, Accessibility
     |         <user>/agent.sock               NSWorkspace, AX windows, zsh
     |
     +-------- Apple RFB on 127.0.0.1:5900 -> Screen Sharing server
-              (login, shot, stream, dismiss)  creates or attaches to the session
+              (login, shot, stream)           creates or attaches to the session
 ```
 
 | Component | Runs as | Role |
@@ -147,7 +147,7 @@ After a burner login, the Mac's console user is the burner account: loginwindow 
 
 ## Notification banners
 
-Do Not Disturb holds back most notifications, but System Settings notices still show and stay until dismissed. `dismiss` drags from 200 points left of the main display's right edge to the edge, 90 points down, and stops once a swipe changes less than about 1% of the 400x260 area below the menu bar at the top right. The notices keep arriving for a while after login, so `login` keeps one viewer on that area, compares it every second with how it looked once clear, and swipes only when it changes. It stops after 30 seconds, or once 8 seconds pass with no notice. A new account's first login brings its notices later, so `create` always watches the full 30 seconds, and turns on Do Not Disturb and bares the desktop before it starts.
+Do Not Disturb holds back most notifications, but System Settings notices (background items, added extensions) still show and stay until dismissed. Restarting NotificationCenter brings them all back, so the agent closes them instead: `dismiss` walks NotificationCenter's Accessibility tree and performs the custom action described as "Clear All" on each stack and "Close" on each banner, repeating every 300 ms until none is left. The notices keep arriving for a while after login, so `login` asks the agent every second, and stops after 30 seconds or once 8 seconds pass with no notice. `login` on a session that already exists dismisses once. A new account's first login brings its notices later, so `create` always checks the full 30 seconds, and turns on Do Not Disturb and bares the desktop before it starts.
 
 ## Swift library
 
@@ -180,7 +180,7 @@ for try await jpeg in Burner.stream(user: "bench", scale: 1, fps: 4) {
 | `displays(user:)` | `[Display]` | Burner displays in global points |
 | `shot(user:, region: = nil, scale: = nil)` | `(png: Data, mapping: String)` | `scale` is pixels per point; `nil` keeps the display's own scale |
 | `stream(user:, scale: = 1, fps: = 4)` | `AsyncThrowingStream<Data, Error>` | JPEG frames until you stop iterating |
-| `dismissBanners(user:, limit: = 30)` | `Int` | Number of banners swiped away |
+| `dismissNotices(user:, duration: = 0, quiet: = .infinity)` | `Int` | Number of notices and stacks closed |
 | `syncInputs(user:)` | `Void` | Sends your input settings if they changed |
 
 ### `ScreenSharing`
