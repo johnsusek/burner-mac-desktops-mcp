@@ -62,10 +62,7 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 | --- | --- |
 | Background processes | Anything still running as the account's uid, and its launchd user domain |
 | Shared folder | `/Users/Shared/burner/USER` |
-| Wallpaper cache | `/private/var/db/Wallpapers/<account UUID>` |
-| launchd overrides | `/private/var/db/com.apple.xpc.launchd/disabled.<uid>.plist`, which the next account given the same uid would inherit |
 | Recent users | The account's name in `RecentUsers` of `/Library/Preferences/com.apple.loginwindow` |
-| Temp folders | The uid's folders in `/private/var/folders` |
 
 The client deletes the keychain item last.
 
