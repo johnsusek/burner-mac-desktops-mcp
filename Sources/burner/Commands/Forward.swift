@@ -19,12 +19,15 @@ func usersReport(machineReadable: Bool = false) async -> String {
     async let sessionPresent = Burner.hasGUISession(user: user)
     async let agentReady = Burner.isAgentReady(user: user)
     let (present, ready) = await (sessionPresent, agentReady)
+    let claim = Claims.live(user)
 
     if machineReadable {
-      lines.append("\(user)\t\(present ? "present" : "absent")\t\(ready ? "ready" : "unavailable")")
-    } else {
-      lines.append("\(user): \(present ? "logged in" : "logged out"), agent \(ready ? "ready" : "unavailable")")
+      lines.append("\(user)\t\(present ? "present" : "absent")\t\(ready ? "ready" : "unavailable")\t\(claim == nil ? "free" : "claimed")")
+      continue
     }
+
+    let use = claim.map { $0.mine ? "held by this session" : "in use by \($0.holder)" } ?? "free"
+    lines.append("\(user): \(present ? "logged in" : "logged out"), agent \(ready ? "ready" : "unavailable"), \(use)")
   }
 
   return lines.joined(separator: "\n")

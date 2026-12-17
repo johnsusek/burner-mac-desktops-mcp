@@ -67,7 +67,7 @@ ditto "$APP" "$published"
 echo "published $published"
 
 accounts="$("$CLIENT" users --status)"
-while IFS=$'\t' read -r user session agent; do
+while IFS=$'\t' read -r user session agent _; do
   [ -n "$user" ] || continue
   if [ "$agent" != "ready" ]; then
     echo "$user: session $session, agent unavailable; run \`burner --user $user update\` when its agent is ready"

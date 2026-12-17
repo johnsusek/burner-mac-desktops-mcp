@@ -65,7 +65,8 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 claude mcp add -s user burner -- ~/.local/bin/burner mcp
 ```
 
-- Each tool takes an optional `user`; you can leave it out when you have only one burner account.
+- Each tool takes an optional `user`. Left out, it means the account the session already uses, or else a free one.
+- A session's tools claim the account they use, and other sessions' tools refuse it until the claim lapses: when the session exits or makes no call for 15 minutes. `release` frees it sooner, and `claim` with `take` takes over a claim from a session that has stopped. The CLI ignores claims.
 - `shot` and `stream` return images inline, scaled so the long edge is at most 1920 pixels. Set `native` on `shot` to capture at the display's own scale, or `display` to capture a display other than the main one.
 - Pointer tools (`click`, `move`, `drag`, `scroll`...) take pixel positions in the last image `shot` or `stream` returned, so a client never converts to points. A `shot` region, in the same pixels, zooms in on part of the last image. `windows`, `place` and `display` stay in points.
 - `batch` runs a list of tools in order, with `wait` steps between them, and stops at the first that fails.
@@ -111,7 +112,7 @@ These run in your account and work while the burner account is logged out. Each 
 
 | Command | Behavior |
 | --- | --- |
-| `users [--status]` | Lists GUI session and agent status for each burner account. Use `--status` for tab-separated output. |
+| `users [--status]` | Lists GUI session, agent status and MCP claim for each burner account. Use `--status` for tab-separated output. |
 | `create USER [--admin]` | Makes, sets up and logs in a new burner account (sudo in the terminal). Refuses until BurnerAgent has Accessibility. `--admin` makes an admin account, for apps that install helpers or packages |
 | `setup USER` | Reinstalls the agent and input settings in a burner account, then logs it in (sudo in the terminal) |
 | `delete USER` | Logs out and deletes a burner account and its home folder (sudo in the terminal) |

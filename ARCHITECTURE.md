@@ -30,7 +30,7 @@ The Swift package exposes one product, the `BurnerShared` library. The `burner` 
 
 The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.icon` and signing identity with the last deployment. If any changed, it signs and publishes `BurnerAgent.app`. It updates each responsive agent and checks for an answer after the restart. For accounts with an unavailable agent, the script prints the manual update command.
 
-`burner users --status` writes three tab-separated fields per account. The fields are the short account name, GUI session (`present` or `absent`) and agent status (`ready` or `unavailable`).
+`burner users --status` writes four tab-separated fields per account. The fields are the short account name, GUI session (`present` or `absent`), agent status (`ready` or `unavailable`) and MCP claim (`free` or `claimed`).
 
 ## Account setup
 
@@ -73,6 +73,8 @@ The client deletes the keychain item last.
 | Tools | Arguments |
 | --- | --- |
 | `users` | none |
+| `claim` | `user`, `take` |
+| `release` | `user` (optional, the held account when left out) |
 | `create`, `setup`, `delete` | `user` (required), and `admin` for `create`. Returns `burner <tool> <user>` for a terminal |
 | `login`, `logout`, `update`, `display`, `dismiss`, `close` | none |
 | `shot` | `x`, `y`, `width`, `height` (all or none, in pixels of the last image), `display`, `native` |
@@ -94,6 +96,8 @@ The client deletes the keychain item last.
 Every tool except `users` and the four account tools also takes `user`. Captures scale to `min(1, 1920 / long edge)` pixels per point, because Claude reads screens best at about 1080p and accepts at most 2576 pixels on the long edge.
 
 The server keeps the last image each account's `shot` or `stream` returned (`Sources/burner/MCP/Images.swift`): its origin in points, its scale and its size. Pointer tools and `shot` regions take pixels in that image and the server converts them to points, because models misplace clicks when they do the conversion themselves. A pixel outside the image is refused. `pointer` converts the point it reads back into the same pixels.
+
+Claims keep agents in different sessions off each other's accounts (`Sources/burner/MCP/Claims.swift`). Every tool that takes `user` claims the account before it runs, writing `~/Library/Application Support/burner/claims/USER.json` with the server's pid, working directory and the time, under an `flock` on `.lock` in that folder. A claim lapses when its pid is gone or after 15 minutes without a call. A tool refuses an account another live server holds; `claim` with `take` overwrites that claim. Without `user`, a tool uses the account its server holds, the only account, or the first free one with a GUI session, then the first free one. The first call that claims an account starts its reply with `claimed USER`. The CLI neither makes nor honors claims, and `users` reports them.
 
 `batch` runs each step through the same tool definitions, filling in the batch's `user` where a step has none. A failed step ends the batch with a tool error that carries the output of the steps before it.
 

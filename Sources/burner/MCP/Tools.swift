@@ -8,6 +8,7 @@ let instructions = """
   Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `place` and `display` use global points, for arranging windows.
   `batch` runs several tools in order in one call.
   If a tool finds no agent, call `login`.
+  Tools claim the account they use for this session, and refuse an account another session holds. A claim ends when its session exits or makes no call for 15 minutes. Leave `user` out to keep your account or get a free one, and call `release` when done.
   Never send Apple events to other apps through `run` (osascript, `tell application`): a background session can't answer Automation prompts, and each unanswered one is saved as a denial. Use `open`, `windows`, `place` and `activate` instead. AppleScript that stays in-process, such as `set the clipboard to`, is fine.
   `run` runs zsh as the burner user, with its own `$HOME`. It sees other users' processes, so scope kills: `pkill -U "$(id -u)" -x App`.
   A burner account can't read the person's home folder, so `open` and `install` send it copies. Write in its home or `$TMPDIR`, and hand files over through `/Users/Shared/burner/USER/`.
@@ -32,7 +33,10 @@ struct ToolDefinition {
 func burnerTool(_ name: String, _ description: String, _ properties: ToolInput = [:], required: [String] = [], annotations: Tool.Annotations, run: @escaping (ToolInput, String) async throws -> [Tool.Content]) -> ToolDefinition {
   let tool = Tool(name: name, description: description, inputSchema: schema(properties, required: required), annotations: annotations)
   return ToolDefinition(tool: tool) { input in
-    try await run(input, burnerUser(input["user"]?.stringValue))
+    let user = try await pickUser(input["user"]?.stringValue)
+    let claimed = try Claims.claim(user)
+    let output = try await run(input, user)
+    return claimed ? [reply("claimed \(user)")] + output : output
   }
 }
 
@@ -70,9 +74,19 @@ private func clickTool(_ name: String, _ description: String) -> ToolDefinition 
 }
 
 let tools: [ToolDefinition] = [
-  ToolDefinition(tool: Tool(name: "users", description: "Lists GUI session and agent status for each burner account.", inputSchema: schema(withUser: false), annotations: readOnly)) { _ in
+  ToolDefinition(tool: Tool(name: "users", description: "Lists GUI session, agent status and claim for each burner account.", inputSchema: schema(withUser: false), annotations: readOnly)) { _ in
     let report = await usersReport()
     return [reply(report.isEmpty ? "no burner accounts" : report)]
+  },
+  ToolDefinition(tool: Tool(name: "claim", description: "Claims a burner account for this session, or with take, takes it from a session that has stopped.", inputSchema: schema(["take": ["type": "boolean", "default": false]]), annotations: idempotent)) { input in
+    let user = try await pickUser(input["user"]?.stringValue)
+    try Claims.claim(user, take: input["take"]?.boolValue == true)
+    return [reply("claimed \(user)")]
+  },
+  ToolDefinition(tool: Tool(name: "release", description: "Frees the burner account this session holds for other sessions.", inputSchema: schema(), annotations: idempotent)) { input in
+    guard let user = try input["user"]?.stringValue.map(burnerUser) ?? Claims.held() else { throw BurnerError.refused("this session holds no burner account") }
+    try Claims.release(user)
+    return [reply("released \(user)")]
   },
   account("create", "Returns the terminal command that makes, sets up and logs in a new burner account.", ["admin": ["type": "boolean", "default": false, "description": "Make an admin account, for apps that install helpers or packages."]]),
   account("setup", "Returns the terminal command that reinstalls the agent and input settings in a burner account."),
