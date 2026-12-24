@@ -28,6 +28,7 @@ claude mcp add -s user burner -- ~/.local/bin/burner mcp   # the same commands a
 - [Build and install](#build-and-install)
 - [MCP server](#mcp-server)
 - [Burner accounts](#burner-accounts)
+- [Compared with a Tart VM](#compared-with-a-tart-vm)
 - [Command reference](#command-reference)
 - [Coordinates and captures](#coordinates-and-captures)
 - [License](#license)
@@ -94,6 +95,20 @@ burner setup bench
 ```sh
 burner delete bench
 ```
+
+## Compared with a Tart VM
+
+The numbers below come from a 12-core, 32 GB Mac on macOS 27.2, comparing a `bench` burner account with a [Tart](https://tart.run) clone of a macOS 26 image set to 4 CPUs and 8 GB.
+
+| | Burner account | Tart VM |
+| --- | --- | --- |
+| Memory | About 2 to 3 GB, used by the session's own processes | 8.2 GB, held by the VM from boot whatever the guest uses |
+| CPU | Shares the Mac's cores | 4 virtual CPUs |
+| Disk | 143 MB home folder, with the system and apps shared | 26 GB base image; a clone starts near zero and grew 425 MB in its first 90 s |
+| Start | `login` takes 19 s, including the wait for notices | Clone in under 1 s, network up 10 s after launch |
+| Running at once | As many as memory allows | Two, macOS's limit for macOS guests |
+| macOS version | The Mac's own | Any image |
+| Isolation | Shares the system, apps, input devices and display settings with you | Its own system and disk |
 
 ## Command reference
 
