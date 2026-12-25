@@ -32,6 +32,103 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 
 `burner users --status` writes four tab-separated fields per account. The fields are the short account name, GUI session (`present` or `absent`), agent status (`ready` or `unavailable`) and MCP claim (`free` or `claimed`).
 
+## Command reference
+
+```
+burner [--user USER] <command> [args]
+```
+
+- `--user USER` must be the first argument.
+- `--user` can be left out while exactly one burner account exists.
+- `-h`, `--help` or `help` print usage and exit with status 2.
+- Errors print `burner: <message>` on stderr and exit with status 1.
+
+### Account commands
+
+These run in your account and work while the burner account is logged out. Each names its account directly and ignores `--user`.
+
+| Command | Behavior |
+| --- | --- |
+| `users [--status]` | Lists GUI session, agent status and MCP claim for each burner account. Use `--status` for tab-separated output. |
+| `create USER [--admin]` | Makes, sets up and logs in a new burner account (sudo in the terminal). Refuses until BurnerAgent has Accessibility. `--admin` makes an admin account, for apps that install helpers or packages |
+| `setup USER` | Reinstalls the agent and input settings in a burner account, then logs it in (sudo in the terminal) |
+| `delete USER` | Logs out and deletes a burner account and its home folder (sudo in the terminal) |
+
+`USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running burner.
+
+### Session commands
+
+| Command | Behavior |
+| --- | --- |
+| `login` | Logs the burner account in over Screen Sharing and waits up to 60 s for its agent, then dismisses notices until none has come for 8 s (30 s at most) and closes every window, since login items reopen their welcome windows. If the GUI session already exists, waits for its agent and dismisses the notices on screen. Stops with instructions if BurnerAgent lacks Accessibility. One approval covers every burner account. |
+| `logout` | The agent asks every regular app except Finder to quit, force-quits what is left after 10 s, then sends "really log out" to the session's own `loginwindow`. The client waits up to 60 s for the session to end |
+| `tunnel` | Prints `ssh -N -L 5901:127.0.0.1:5900 YOU@HOST.local`, which forwards `localhost:5901` to Screen Sharing. Needs Remote Login on. Run it here or on another Mac |
+| `vnc` | Prints `vnc://USER@localhost:5901`, the burner account's Screen Sharing URL through `tunnel`, since Screen Sharing.app won't connect to its own Mac. Choose "Log in as yourself" and use the password from `security find-generic-password -s burner-vnc -a USER -w` |
+| `update` | The agent copies the published `BurnerAgent.app`, verifies its code signature, replaces itself and exits; launchd restarts it |
+| `display` | Prints the burner user, whether the agent may post events (Accessibility), and each active display's origin, size in points and scale |
+
+### Capture commands
+
+| Command | Behavior |
+| --- | --- |
+| `shot [x,y,w,h] [--1x] [--out FILE]` | Captures the main display, or a region that fits on one display, as PNG. Native scale by default, one pixel per point with `--1x`. Writes to `FILE` or `$TMPDIR/burner-shot-<ms>.png`, prints the path on stdout and the pixel-to-point mapping on stderr |
+| `stream [--count N] [--out DIR]` | Saves `N` (default 4) live JPEG frames of the main display at one pixel per point, about 4 per second, as `frame-0001.jpg`, `frame-0002.jpg`... in `DIR` or `$TMPDIR/burner-stream-<s>`. Prints each path as it is written. Frames keep coming while the screen is unchanged |
+| `dismiss` | Closes every notification banner and stack on the burner screen. Prints how many went |
+
+### Input commands
+
+| Command | Behavior |
+| --- | --- |
+| `move X,Y` | Moves the pointer |
+| `glide X,Y X,Y` | Moves from the first point to the second along an eased path (smoothstep, a step about every 6 points, at least 10 steps) |
+| `drag X,Y X,Y` | Like `glide`, holding the left button down |
+| `click X,Y [COUNT]` | Left click; `COUNT` 1 to 3 for double and triple clicks |
+| `rightclick X,Y [COUNT]` | Right click; `COUNT` 1 to 3 |
+| `scroll X,Y LINES` | Scrolls by lines at a point; `LINES` from -500 to 500, negative scrolls content down |
+| `pointer X,Y` | Moves the pointer and prints `requested X,Y read X,Y`, to check that events reach the session |
+| `key CODE [cmd] [shift] [option] [ctrl]` | Presses a virtual key code (decimal, e.g. `36` for Return), with modifiers pressed and released as real keys |
+| `type TEXT` | Types text as Unicode key events; newlines go as Return (key 36) and tabs as Tab (key 48) |
+
+### App and window commands
+
+| Command | Behavior |
+| --- | --- |
+| `open TARGET` | Opens a URL, a file path (`~` expanded), a bundle id or an app name, tried in that order. A file in your home folder, which burner accounts can't read, opens as a copy in the burner account's temporary folder |
+| `activate APP` | Brings a running app (by name or bundle id) to the front |
+| `close` | Closes every app's windows, menu-bar apps' too, leaving the apps running |
+| `windows [APP]` | Lists windows of every regular app, or of one app, as `App [index] x,y,w,h "title"` |
+| `place APP x,y,w,h [INDEX]` | Moves and resizes an app's window (default index 0) |
+| `install APP` | Copies a local `.app` into the burner account's `~/Applications`, quitting running copies first, and launches it |
+| `run COMMAND...` | Runs the arguments, joined by spaces, with `/bin/zsh -c` in the burner GUI session. Prints combined stdout and stderr. A non-zero exit prints `exit N` and the output, and the client exits 1 |
+
+`open` resolves app names by bundle id, then by a running app's name, then by looking for `NAME.app` in `/Applications`, `/Applications/Utilities`, `/System/Applications`, `/System/Applications/Utilities` and `~/Applications`.
+
+### Limits and special cases
+
+- `open` and `install` detect `Electron Framework.framework` and launch Electron apps with `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion`, because Chromium stops painting windows it believes are hidden. If the app was already running, the output says to quit and reopen it to get the flags.
+- `run` kills a command, with its whole process group, after 60 seconds. Start long-running work with `nohup COMMAND > LOG 2>&1 &`. Output goes to a temp file instead of a pipe, so background children don't block the agent.
+- The agent runs one command at a time, so a slow `run` delays every other command.
+- The client waits up to 90 seconds for an answer.
+- `login` refuses if your input settings changed since the burner account's last copy (see [Input settings](#input-settings)). Run `burner setup USER` first.
+- `login` and `create` read your Night Shift, True Tone and auto-brightness settings before the login and put them back after it (see [Display settings](#display-settings)).
+
+## Coordinates and captures
+
+- CLI coordinates are global points, not screenshot pixels. The MCP pointer tools take pixels instead (see [MCP server](#mcp-server)).
+- Every `X,Y` must lie on a display. An off-screen point is an error instead of a click pinned to the screen's edge.
+- Each number must be finite, and `w` and `h` must be positive.
+- A `shot` region must fit inside one display.
+- `shot` prints a mapping on stderr that converts PNG pixels back to points, in this form:
+
+```
+pixel px,py is point 0 + px/2, 0 + py/2
+```
+
+| Capture | Format | Scale | Area |
+| --- | --- | --- | --- |
+| `shot` | PNG | Display scale, or 1x with `--1x` | Main display or region |
+| `stream` | JPEG, quality 0.6 | 1x | Main display |
+
 ## Account setup
 
 `burner create USER [--admin]`:
