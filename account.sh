@@ -193,7 +193,7 @@ delete() {
     sleep 1
   done
 
-  ! launchctl print "gui/$uid" >/dev/null 2>&1 || { echo "$NAME is still logged in; run burner --user $NAME logout first"; exit 1; }
+  ! launchctl print "gui/$uid" >/dev/null 2>&1 || { echo "$NAME is still logged in; run burner logout $NAME first"; exit 1; }
   dseditgroup -o edit -d "$NAME" -t user com.apple.access_screensharing
   dseditgroup -o edit -d "$NAME" -t user "$GROUP"
   sysadminctl -deleteUser "$NAME"

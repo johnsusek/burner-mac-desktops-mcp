@@ -55,10 +55,10 @@ A burner account takes the display layout your screens have when it logs in, and
 ## Commands
 
 ```
-burner [--user USER] <command> [args]
+burner <command> [USER] [args]
 ```
 
-`--user` can be left out while only one burner account exists. `burner help` lists every command.
+`USER` can be left out while only one burner account exists, so `burner logout bench` and `burner logout` do the same thing if `bench` is your only one. `burner help` lists every command.
 
 | Group | Commands |
 | --- | --- |

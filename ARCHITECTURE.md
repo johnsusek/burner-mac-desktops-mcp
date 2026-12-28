@@ -35,17 +35,17 @@ The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.ico
 ## Command reference
 
 ```
-burner [--user USER] <command> [args]
+burner <command> [USER] [args]
 ```
 
-- `--user USER` must be the first argument.
-- `--user` can be left out while exactly one burner account exists.
+- `USER` comes right after the command, as in `burner shot bench --1x`. It can be left out while exactly one burner account exists.
+- A first argument that matches a burner account's name is always read as `USER`. If the text, app or command you pass is itself an account's name, give `USER` as well: `burner type bench bench` types "bench".
 - `-h`, `--help` or `help` print usage and exit with status 2.
 - Errors print `burner: <message>` on stderr and exit with status 1.
 
 ### Account commands
 
-These run in your account and work while the burner account is logged out. Each names its account directly and ignores `--user`.
+These run in your account and work while the burner account is logged out. `create`, `setup` and `delete` always need `USER`.
 
 | Command | Behavior |
 | --- | --- |
@@ -345,7 +345,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
 - `account.sh` writes inside a burner account's home only as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
 - A `create` that fails after the account exists deletes the account again.
-- `--user` and the MCP `user` argument must name an existing burner account.
+- The CLI's `USER` and the MCP `user` argument must name an existing burner account.
 - `setup` and `delete` refuse accounts outside the `burneraccounts` group, which only `create` adds to. `delete` also refuses if the session is still running 15 seconds after logout.
 - A burner account's primary group is `burneraccounts`, not `staff`, so it can't enter your home folder (mode 750, group `staff`) or write folders that are group-writable by `staff`, such as Homebrew's.
 - Burner accounts are in the Screen Sharing access group, so Screen Sharing must stay enabled on the Mac.
@@ -379,7 +379,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | --- | --- |
 | `no agent at ...; log the burner account in with burner login` | The burner account is logged out or not set up |
 | `the agent closed the connection without an answer (wrong uid? ...)` | The agent serves a different uid; check its log |
-| `pick a burner account with --user: ...` | More than one burner account exists |
+| `name one of the burner accounts: ...` | More than one burner account exists and the command didn't name one |
 | `Screen Sharing is off` or `connect to Screen Sharing on 127.0.0.1:5900: ...` | Turn on Screen Sharing in System Settings > General > Sharing |
 | `... is served by uid N, not by USER` | Something other than the burner account's agent made its socket |
 | `Screen Sharing refused the password for USER` | The stored password no longer matches the account; delete the account and create it again |

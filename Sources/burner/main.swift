@@ -4,8 +4,8 @@ import BurnerShared
 import SystemConfiguration
 
 let usage = """
-  usage: burner [--user USER] <command> [args]
-  --user picks the burner account, and can be left out while there is only one
+  usage: burner <command> [USER] [args]
+  USER picks the burner account, and can be left out while there is only one
   X,Y and x,y,w,h are global points; an X,Y must lie on a display
     users [--status]               list GUI session and agent status for each burner account
     create USER [--admin]          make a burner account, set it up and log it in (sudo asks in this terminal)
@@ -54,13 +54,11 @@ func option(_ name: String) -> String? {
   return value
 }
 
-// --user goes before the command, so it never takes text meant for `run` or `type`.
-let namedUser = args.first == "--user" ? option("--user") : nil
 guard let command = args.first, !["-h", "--help", "help"].contains(command) else { fail(usage, status: 2) }
 args.removeFirst()
 
 if command == "mcp" {
-  guard namedUser == nil, args.isEmpty else { fail("usage: mcp") }
+  guard args.isEmpty else { fail("usage: mcp") }
 
   do {
     try await serveMCP()
@@ -93,6 +91,11 @@ if ["users", "create", "setup", "delete"].contains(command) {
   exit(0)
 }
 
+// These take nothing but an account, so a mistyped name is refused instead of acting on the only account.
+let takesOnlyUser = ["login", "logout", "display", "update", "close", "dismiss", "tunnel", "vnc"].contains(command)
+let namedUser = args.first.flatMap { takesOnlyUser || Burner.users().contains($0) ? $0 : nil }
+if namedUser != nil { args.removeFirst() }
+guard !takesOnlyUser || args.isEmpty else { fail("usage: \(command) [USER]") }
 let user: String
 
 do {
@@ -101,10 +104,12 @@ do {
   fail("\(error)")
 }
 
+if command == "run", args.isEmpty { fail("usage: run [USER] COMMAND...") }
+if command == "open", args.count != 1 { fail("usage: open [USER] TARGET") }
+if command == "install", args.count != 1 { fail("usage: install [USER] APP") }
+
 // Screen Sharing.app refuses to connect to its own Mac, so the URL goes through a local port that ssh forwards.
 if ["vnc", "tunnel"].contains(command) {
-  guard args.isEmpty else { fail("usage: \(command)") }
-
   if command == "vnc" {
     print("vnc://\(user)@localhost:5901")
     exit(0)
@@ -131,7 +136,7 @@ if command == "shot" {
   let outFile = option("--out")
   let onePixelPerPoint = args.contains("--1x")
   args.removeAll { $0 == "--1x" }
-  guard args.count <= 1 else { fail("usage: shot [x,y,w,h] [--1x] [--out FILE]") }
+  guard args.count <= 1 else { fail("usage: shot [USER] [x,y,w,h] [--1x] [--out FILE]") }
   let destination = outFile.map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appendingPathComponent("burner-shot-\(Int(Date().timeIntervalSince1970 * 1000)).png")
 
   do {
@@ -147,8 +152,6 @@ if command == "shot" {
 }
 
 if command == "dismiss" {
-  guard args.isEmpty else { fail("usage: dismiss") }
-
   do {
     print("dismissed \(try await Burner.dismissNotices(user: user)) notices")
   } catch {
@@ -161,7 +164,7 @@ if command == "dismiss" {
 if command == "stream" {
   let count = option("--count").map { Int($0) ?? 0 } ?? 4
   let folder = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("burner-stream-\(Int(Date().timeIntervalSince1970))").path)
-  guard count > 0, args.isEmpty else { fail("usage: stream [--count N] [--out DIR]") }
+  guard count > 0, args.isEmpty else { fail("usage: stream [USER] [--count N] [--out DIR]") }
   var saved = 0
 
   do {
@@ -183,8 +186,6 @@ if command == "stream" {
 }
 
 if command == "run" { args = [args.joined(separator: " ")] }
-
-if command == "install", args.count != 1 { fail("usage: install APP") }
 
 do {
   let output = try await forward(command, args, user: user)
