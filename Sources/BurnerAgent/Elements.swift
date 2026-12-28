@@ -179,8 +179,9 @@ private func describe(_ element: Element) -> String {
 // Apps can report infinite or absurd frames, which Int() would crash on.
 private func whole(_ value: CGFloat) -> Int { Int(exactly: value.rounded()) ?? 0 }
 
+// Some apps leave a NUL in their text, which makes grep take the whole list for binary.
 private func quoted(_ text: String) -> String {
-  let line = text.replacingOccurrences(of: "\"", with: "\\\"").components(separatedBy: .newlines).joined(separator: "\\n")
+  let line = text.replacingOccurrences(of: "\"", with: "\\\"").components(separatedBy: .newlines).joined(separator: "\\n").replacingOccurrences(of: "\t", with: " ").components(separatedBy: .controlCharacters).joined()
   return "\"\(line.count > maximumText ? "\(line.prefix(maximumText))..." : line)\""
 }
 
