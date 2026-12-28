@@ -21,9 +21,13 @@ let usage = """
     move X,Y | glide X,Y X,Y | drag X,Y X,Y | click X,Y [COUNT] | rightclick X,Y [COUNT]
     scroll X,Y LINES               scroll by LINES (-500 to 500) at a point; negative scrolls content down
     pointer X,Y                    move the pointer and print where the session reads it back
-    key CODE [cmd shift option ctrl]
+    key KEY [cmd shift option ctrl]
+                                   press a character's key or a named one, such as return, escape, left or f5
     type TEXT
     windows [APP]                  list windows (all regular apps, or one) with their x,y,w,h in points
+    elements [APP]                 list what the front app (or APP) shows, from Accessibility: [REF], kind, label,
+                                   value, state and x,y,w,h in points
+    press REF                      press an element of the last list, or select a row or focus a field
     place APP x,y,w,h [INDEX]      move and resize an app's window (default: its first)
     activate APP                   bring an app to the front
     close                          close every app's windows, menu-bar apps' too, leaving the apps running

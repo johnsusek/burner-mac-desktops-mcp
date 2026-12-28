@@ -101,7 +101,7 @@ These run in your account and work while the burner account is logged out. `crea
 | `rightclick X,Y [COUNT]` | Right click; `COUNT` 1 to 3 |
 | `scroll X,Y LINES` | Scrolls by lines at a point; `LINES` from -500 to 500, negative scrolls content down |
 | `pointer X,Y` | Moves the pointer and prints `requested X,Y read X,Y`, to check that events reach the session |
-| `key CODE [cmd] [shift] [option] [ctrl]` | Presses a virtual key code (decimal, e.g. `36` for Return), with modifiers pressed and released as real keys |
+| `key KEY [cmd] [shift] [option] [ctrl]` | Presses a key, with modifiers pressed and released as real keys. `KEY` is a character, found through the burner account's keyboard layout, or `return`, `tab`, `space`, `delete`, `forwarddelete`, `escape`, `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown` or `f1` to `f20`. Letters ignore case, and a character such as `?` adds shift itself |
 | `type TEXT` | Types text as Unicode key events; newlines go as Return (key 36) and tabs as Tab (key 48) |
 
 ### App and window commands
@@ -112,6 +112,8 @@ These run in your account and work while the burner account is logged out. `crea
 | `activate APP` | Brings a running app (by name or bundle id) to the front |
 | `close` | Closes every app's windows, menu-bar apps' too, leaving the apps running |
 | `windows [APP]` | Lists windows of every regular app, or of one app, as `App [index] x,y,w,h "title"` |
+| `elements [APP]` | Lists what the front app, or a running app by name or bundle id, shows, as an indented tree (see [Elements](#elements)) |
+| `press REF` | Presses an element of the last list. An element with no press action is selected, as a row is, or focused, as a field is |
 | `place APP x,y,w,h [INDEX]` | Moves and resizes an app's window (default index 0) |
 | `install APP` | Copies a local `.app` into the burner account's `~/Applications`, quitting running copies first, and launches it |
 | `run COMMAND...` | Runs the arguments, joined by spaces, with `/bin/zsh -c` in the burner GUI session. Prints combined stdout and stderr. A non-zero exit prints `exit N` and the output, and the client exits 1 |
@@ -196,11 +198,12 @@ The client deletes the keychain item last.
 | `glide`, `drag` | `fromX`, `fromY`, `toX`, `toY` |
 | `click`, `rightclick` | `x`, `y`, `count` 1 to 3 |
 | `scroll` | `x`, `y`, `lines` -500 to 500 |
-| `key` | `code`, `modifiers` (`cmd`, `shift`, `option`, `ctrl`) |
+| `key` | `key`, `modifiers` (`cmd`, `shift`, `option`, `ctrl`) |
 | `type` | `text` |
 | `open` | `target` |
 | `activate` | `app` |
-| `windows` | `app` (optional) |
+| `windows`, `elements` | `app` (optional) |
+| `press` | `ref` |
 | `place` | `app`, `x`, `y`, `width`, `height`, `index` |
 | `install` | `path` |
 | `run` | `command` |
@@ -235,7 +238,25 @@ Claims keep agents in different sessions off each other's accounts (`Sources/bur
 - Events are posted from a `.combinedSessionState` event source to `.cgSessionEventTap`, so they reach the burner session while it is switched out.
 - The pointer is never warped, so the console user's cursor stays put.
 - Each press in a double or triple click carries its click count, so apps see a real multi-click.
-- Window listing and placement use Accessibility, so nothing needs the Automation permission, whose prompts can't be answered in a switched-out session.
+- Window listing and placement, `elements` and `press` use Accessibility, so nothing needs the Automation permission, whose prompts can't be answered in a switched-out session.
+
+## Elements
+
+`elements` reads an app's Accessibility tree and prints one element per line:
+
+```
+[78162] TextField "User" value="joe" focused 877,482,157,22
+```
+
+That is the ref, kind, label, value, state (`disabled`, `focused`, `selected`) and frame in points as `x,y,w,h`.
+
+- Tables list only the rows on screen, and menus only while open. `press` a menu bar item, then call `elements` again to see its items.
+- Scroll bars, rulers, separators, unlabeled containers and text that repeats the label around it are left out. Text over 200 characters is shortened.
+- A password field shows no value.
+- A list stops at 500 elements, 60 levels or 15 seconds, and its last line says so.
+- Safari and Electron apps build a page's tree only once something reads it, so the first list of each app takes 1 to 1.5 seconds longer, and up to 5.5 in an Electron app. A page that loads slowly may need another call.
+- Each list replaces the account's last one, and its refs don't repeat earlier ones. `press` refuses a ref from an older list, and an element whose kind or label has changed since.
+- An app may not answer a press until the menu or dialog it opened closes. `press` waits 2 seconds, then says the app hasn't answered.
 
 ## Input settings
 

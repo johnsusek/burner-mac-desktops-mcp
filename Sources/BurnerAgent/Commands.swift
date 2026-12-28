@@ -65,6 +65,8 @@ func handle(_ request: Request) async -> Response {
       guard args.count == 1, let snapshot = Data(base64Encoded: args[0]) else { throw CommandError("usage: inputs BASE64-SNAPSHOT") }
       try InputSettings.apply(snapshot)
     case "windows": return Response(ok: true, output: try windowList(args))
+    case "elements": return Response(ok: true, output: try await elementTree(args))
+    case "press": return Response(ok: true, output: try pressElement(args))
     case "place": try place(args)
     case "desktop": return Response(ok: true, output: try await bareDesktop())
     case "close":
@@ -88,8 +90,9 @@ func handle(_ request: Request) async -> Response {
       click(try point(args[0]), right: request.command == "rightclick", count: Int64(count))
 
     case "key":
-      guard let code = args.first.flatMap({ CGKeyCode($0) }) else { throw CommandError("usage: key CODE [cmd shift option ctrl]") }
-      try press(code, modifiers: Array(args.dropFirst()))
+      guard let name = args.first else { throw CommandError("usage: key KEY [cmd shift option ctrl]") }
+      let stroke = try await keyStroke(name, modifiers: Array(args.dropFirst()))
+      try press(stroke.code, modifiers: stroke.modifiers)
 
     case "scroll":
       guard args.count == 2, let lines = Int(args[1]), CommandLimits.scrollLines.contains(lines) else { throw CommandError("usage: scroll X,Y LINES (\(CommandLimits.scrollLines.lowerBound) to \(CommandLimits.scrollLines.upperBound))") }

@@ -5,7 +5,7 @@ import Foundation
 extension Burner {
   // Do Not Disturb's state can't be read, so this toggles it, which turns it on only in an account where it is off.
   static func toggleDoNotDisturb(user: String) async throws {
-    let response = try await send("key", ["2", "ctrl", "option", "cmd"], user: user)
+    let response = try await send("key", ["d", "ctrl", "option", "cmd"], user: user)
     guard response.ok else { throw BurnerError.refused(response.output) }
   }
 

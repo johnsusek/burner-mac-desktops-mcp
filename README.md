@@ -64,7 +64,7 @@ burner <command> [USER] [args]
 | Session | `login`, `logout`, `display`, `update`, `tunnel`, `vnc` |
 | Capture | `shot`, `stream`, `dismiss` |
 | Input | `move`, `glide`, `drag`, `click`, `rightclick`, `scroll`, `pointer`, `key`, `type` |
-| Apps and windows | `open`, `activate`, `close`, `windows`, `place`, `install`, `run` |
+| Apps and windows | `open`, `activate`, `close`, `windows`, `elements`, `press`, `place`, `install`, `run` |
 
 Coordinates on the command line are global points, not screenshot pixels, and `shot` prints how its pixels map to points. The [command reference](ARCHITECTURE.md#command-reference) has each command's arguments, limits and timeouts.
 

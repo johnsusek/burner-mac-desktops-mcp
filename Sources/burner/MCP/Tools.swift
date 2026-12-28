@@ -1,11 +1,13 @@
 import enum BurnerCore.CommandLimits
+import let BurnerCore.keyNameList
 import BurnerShared
 import CoreGraphics
 import MCP
 
 let instructions = """
   Drives burner accounts: macOS accounts whose GUI sessions run in the background on this Mac, apart from the person's own screen. Use them for screenshots, recordings and UI checks instead of `screencapture`, computer use or posting events in the person's session.
-  Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `place` and `display` use global points, for arranging windows.
+  To read or operate an app, prefer `elements` and `press`, which need no image. Take a `shot` to check how something looks, or when an app's elements leave out what you need.
+  Pointer tools (`click`, `move`, `drag`, `scroll`...) and a `shot` region take pixel positions in the last image `shot` or `stream` returned for that account. Take a new shot after the screen changes. `windows`, `elements`, `place` and `display` use global points, which pointer tools don't take.
   `batch` runs several tools in order in one call.
   If a tool finds no agent, call `login`.
   Tools claim the account they use for this session, and refuse an account another session holds. A claim ends when its session exits or makes no call for 15 minutes. Leave `user` out to keep your account or get a free one, and call `release` when done.
@@ -122,8 +124,8 @@ let tools: [ToolDefinition] = [
     let pixel = image.pixel(CGPoint(x: x, y: y))
     return [reply("read \(pixel.x),\(pixel.y)")]
   },
-  agent("key", "Presses a virtual key code, such as 36 for Return, with modifier keys held.", ["code": ["type": "integer", "minimum": 0, "maximum": 127], "modifiers": ["type": "array", "items": ["type": "string", "enum": ["cmd", "shift", "option", "ctrl"]]]], required: ["code"], annotations: additive) { input, _ in
-    [String(try whole(input, "code"))] + (input["modifiers"]?.arrayValue ?? []).compactMap(\.stringValue)
+  agent("key", "Presses a key, with modifier keys held.", ["key": ["type": "string", "description": .string("A character, such as s or ?, or one of: \(keyNameList). Letters ignore case; add shift for a capital.")], "modifiers": ["type": "array", "items": ["type": "string", "enum": ["cmd", "shift", "option", "ctrl"]]]], required: ["key"], annotations: additive) { input, _ in
+    [try text(input, "key")] + (input["modifiers"]?.arrayValue ?? []).compactMap(\.stringValue)
   },
   agent("type", "Types text, sending newlines as Return and tabs as Tab.", ["text": ["type": "string"]], required: ["text"], annotations: additive) { input, _ in
     [try text(input, "text")]
@@ -136,6 +138,12 @@ let tools: [ToolDefinition] = [
   },
   agent("windows", "Lists the windows of every regular app, or of one app, with their frames in points.", ["app": ["type": "string"]], annotations: readOnly) { input, _ in
     input["app"]?.stringValue.map { [$0] } ?? []
+  },
+  agent("elements", "Lists what the front app, or a named one, shows as an indented tree from Accessibility: each element's [ref], kind, label, value, state and frame in points. Tables list only the rows on screen, and menus only while open.", ["app": ["type": "string"]], annotations: readOnly) { input, _ in
+    input["app"]?.stringValue.map { [$0] } ?? []
+  },
+  agent("press", "Presses an element by its ref in the last `elements` list, or selects a row or focuses a field.", ["ref": ["type": "integer"]], required: ["ref"], annotations: additive) { input, _ in
+    [String(try whole(input, "ref"))]
   },
   agent("place", "Moves and resizes an app's window to a frame in points.", frame.merging(["app": ["type": "string"], "index": ["type": "integer", "minimum": .int(CommandLimits.firstWindowIndex), "default": .int(CommandLimits.firstWindowIndex)]]) { $1 }, required: ["app", "x", "y", "width", "height"], annotations: idempotent) { input, _ in
     let index = try whole(input, "index", default: CommandLimits.firstWindowIndex)
