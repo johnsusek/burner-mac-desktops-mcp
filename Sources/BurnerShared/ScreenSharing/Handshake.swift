@@ -89,8 +89,20 @@ public enum ScreenSharing {
 
   // Connects as `user` and attaches a viewer to their session, or logs them in when they have none, which can hold
   // the answer back for up to a minute. Frames come raw as 32-bit BGRX.
+  // When the login races the server's own agent, the server never starts capturing for that connection, however often it
+  // is asked. A new connection to the session gets its frames, so this connects again.
   public static func attach(user: String, password: String) throws -> Viewer {
     try requireScreenSharing()
+
+    for _ in 0..<3 {
+      if let viewer = try connectViewer(user: user, password: password) { return viewer }
+    }
+
+    throw BurnerError.screenSharing("Screen Sharing never sent a frame of \(user)'s session")
+  }
+
+  // One connection, or nil when no pixels come within 10 seconds of joining the session.
+  private static func connectViewer(user: String, password: String) throws -> Viewer? {
     let connection = socket(AF_INET, SOCK_STREAM, 0)
     guard connection >= 0 else { throw BurnerError.screenSharing("socket: \(errnoText())") }
     // The viewer owns the socket from here, so a failed handshake closes it.
@@ -151,7 +163,7 @@ public enum ScreenSharing {
     // request while it is still resizing, so the request repeats until pixels come.
     var probe = Canvas(x: 0, y: 0, width: 1, height: 1)
     try viewer.request(probe, incremental: false)
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(10)
     var asked = Date.distantFuture
 
     while Date() < deadline {
@@ -166,6 +178,6 @@ public enum ScreenSharing {
       }
     }
 
-    throw BurnerError.screenSharing("Screen Sharing never sent the \(viewer.width)x\(viewer.height) framebuffer of \(user)'s session")
+    return nil
   }
 }

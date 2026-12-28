@@ -62,7 +62,7 @@ public enum Burner {
       throw BurnerError.refused("\(path) is served by uid \(peer), not by \(user)")
     }
 
-    writeAll(connection, try JSONEncoder().encode(request))
+    writeAll(connection, try JSONEncoder().encode(request) + Data("\n".utf8))
     shutdown(connection, SHUT_WR)
     return connection
   }

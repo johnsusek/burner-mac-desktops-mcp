@@ -20,13 +20,30 @@ func bareDesktop() async throws -> String {
       guard result.status == 0 else { throw CommandError("could not write the Dock's \(key): \(result.output)") }
     }
 
-    _ = try await runProcess("/usr/bin/killall", ["Dock"])
-    try await Task.sleep(for: .seconds(3))
+    try await restartDock()
     if try await dockAppCount() == 0 { return "emptied the Dock, \(try setWallpaper())" }
   }
 
   throw CommandError("the Dock filled itself in again with \(try await dockAppCount()) apps")
 }
+
+// launchd can hold a Dock that ran only briefly back for 10 seconds, and the new one fills itself in within a few seconds
+// of launching, so this waits for it to launch and then for any fill.
+private func restartDock() async throws {
+  let old = dockProcess()
+  _ = try await runProcess("/usr/bin/killall", ["Dock"])
+
+  for _ in 0..<60 {
+    try await Task.sleep(for: .milliseconds(500))
+    guard let new = dockProcess(), new != old else { continue }
+    try await Task.sleep(for: .seconds(6))
+    return
+  }
+
+  throw CommandError("the Dock didn't come back within 30 seconds of its restart")
+}
+
+private func dockProcess() -> pid_t? { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first { !$0.isTerminated }?.processIdentifier }
 
 func dockAppCount() async throws -> Int {
   let result = try await runProcess("/usr/bin/defaults", ["read", "com.apple.dock", "persistent-apps"])

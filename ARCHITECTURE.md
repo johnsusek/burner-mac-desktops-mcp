@@ -157,7 +157,7 @@ pixel px,py is point 0 + px/2, 0 + py/2
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` as the new account, so the first login skips Setup Assistant
 - Writes `com.apple.WindowManager` (no desktop widgets) the same way
 - Copies your `CBUser-<uuid>` entry in root's `com.apple.CoreBrightness` preferences to the new account's, so its first login puts your Night Shift and True Tone settings on the display instead of a new account's defaults
-- Runs setup (below), logs the account in over Screen Sharing, and has the agent turn on Do Not Disturb by pressing ctrl-option-cmd-D until the menu bar shows its Focus item, then empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a black wallpaper
+- Runs setup (below), logs the account in over Screen Sharing, and has the agent turn on Do Not Disturb by pressing ctrl-option-cmd-D until the menu bar shows its Focus item, then empty the Dock (which fills itself in on its first launch, so it can't be set beforehand), restart it until it stays empty and set a black wallpaper
 - Removes the keychain item again if `account.sh` fails
 
 `account.sh setup`:
@@ -220,7 +220,7 @@ Claims keep agents in different sessions off each other's accounts (`Sources/bur
 ## Wire protocol
 
 - One request per connection.
-- The client writes a JSON `Request` and shuts down its write side.
+- The client writes a JSON `Request` and a newline, then shuts down its write side.
 - The agent replies with a JSON `Response` and closes the connection.
 - The agent runs commands one at a time, so a slow `run` delays everything else.
 - The client forwards any command it doesn't handle itself to the agent, so the agent's `displays` (JSON display list) and `inputs` commands are reachable from the CLI too.

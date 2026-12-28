@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// One request per connection: the client writes a JSON Request and shuts down its write side,
+// One request per connection: the client writes a JSON Request and a newline and shuts down its write side,
 // the agent answers with a JSON Response and closes.
 public let sharedRoot = "/Users/Shared/burner"
 
@@ -58,6 +58,21 @@ package func readAll(_ descriptor: Int32) -> Data {
     if count <= 0 { return data }
     data.append(buffer, count: count)
   }
+}
+
+// Reads one request: JSON up to a newline, which JSONEncoder never writes itself. macOS sometimes loses the end of file of a
+// client that shuts its side down while the connection is being accepted, so waiting for that alone can hang.
+package func readRequest(_ descriptor: Int32) -> Data {
+  var data = Data()
+  var buffer = [UInt8](repeating: 0, count: 65536)
+
+  while data.last != UInt8(ascii: "\n") {
+    let count = read(descriptor, &buffer, buffer.count)
+    if count <= 0 { break }
+    data.append(buffer, count: count)
+  }
+
+  return data
 }
 
 package func readExactly(_ descriptor: Int32, _ count: Int) -> Data? {

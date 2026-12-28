@@ -68,7 +68,7 @@ func serve(_ connection: Int32) {
     return
   }
 
-  guard let request = try? JSONDecoder().decode(Request.self, from: readAll(connection)) else {
+  guard let request = try? JSONDecoder().decode(Request.self, from: readRequest(connection)) else {
     respond(Response(ok: false, output: "unreadable request"), on: connection)
     return
   }

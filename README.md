@@ -46,7 +46,7 @@ burner create bench     # make an account, set it up, log it in
 burner delete bench     # log out, then remove the account, its home folder and its password
 ```
 
-`create` stores a generated password in your login keychain, and all three commands ask for your `sudo` password in the terminal. `create --admin` makes an admin account, for apps that install helpers or packages. `setup` and `delete` refuse accounts that `create` didn't make.
+`create` stores a generated password in your login keychain, and all three commands ask for your `sudo` password in the terminal. If macOS asks to let your terminal administer the computer, click Allow; the command waits until you do. `create --admin` makes an admin account, for apps that install helpers or packages. `setup` and `delete` refuse accounts that `create` didn't make.
 
 A burner account takes the display layout your screens have when it logs in, and keeps it when you change your screens later. To give burner accounts a different resolution, set your own displays to it before `create`, and switch back once the account is logged in.
 
