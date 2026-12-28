@@ -157,7 +157,7 @@ pixel px,py is point 0 + px/2, 0 + py/2
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` as the new account, so the first login skips Setup Assistant
 - Writes `com.apple.WindowManager` (no desktop widgets) the same way
 - Copies your `CBUser-<uuid>` entry in root's `com.apple.CoreBrightness` preferences to the new account's, so its first login puts your Night Shift and True Tone settings on the display instead of a new account's defaults
-- Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on, then has the agent empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a black wallpaper
+- Runs setup (below), logs the account in over Screen Sharing, and has the agent turn on Do Not Disturb by pressing ctrl-option-cmd-D until the menu bar shows its Focus item, then empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a black wallpaper
 - Removes the keychain item again if `account.sh` fails
 
 `account.sh setup`:

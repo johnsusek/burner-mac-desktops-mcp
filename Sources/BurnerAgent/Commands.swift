@@ -69,6 +69,7 @@ func handle(_ request: Request) async -> Response {
     case "press": return Response(ok: true, output: try pressElement(args))
     case "place": try place(args)
     case "desktop": return Response(ok: true, output: try await bareDesktop())
+    case "quiet": return Response(ok: true, output: try await turnOnDoNotDisturb())
     case "close":
       try need(args, 0, "close")
       return Response(ok: true, output: closeWindows())
