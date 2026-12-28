@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {"label": "install", "type": "process", "command": "./build.sh"},
+    {"label": "bundle", "type": "process", "command": "scripts/bundle.sh", "args": ["build/BurnerAgent.app"]},
+    {"label": "release", "type": "process", "command": "scripts/release.sh", "args": ["${input:version}"]}
+  ],
+  "inputs": [
+    {"id": "version", "type": "promptString", "description": "Version (X.Y.Z)"}
+  ]
+}
