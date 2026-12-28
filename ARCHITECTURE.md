@@ -246,7 +246,7 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 | Global-domain keys starting with `com.apple.keyboard.`, `com.apple.mouse.`, `com.apple.trackpad.`, `com.apple.scrollwheel.`, `com.apple.swipescrolldirection`, `KeyRepeat`, `InitialKeyRepeat` | Any host and current host |
 | All of `com.apple.AppleMultitouchTrackpad`, `com.apple.driver.AppleBluetoothMultitouch.trackpad`, `com.apple.AppleMultitouchMouse`, `com.apple.driver.AppleBluetoothMultitouch.mouse` | Any host and current host |
 
-- Logged-out accounts: `account.sh` runs the agent as the burner account with `--write-inputs HOME` to write the preference files directly.
+- Logged-out accounts: `account.sh` runs the agent as the burner account with `--write-inputs HOME` to write the preference files directly, then stops the account's `cfprefsd`, which would otherwise write its older copy over them at login.
 - Logged-in accounts: the agent's `inputs` command applies them through `cfprefsd`.
 - The digest of each account's last copy is kept in your `net.johnsolo.burner` defaults under `inputs.<user>`.
 - Before every agent command except `update`, the client compares a SHA-256 of your current settings with that digest and sends them again if they differ.

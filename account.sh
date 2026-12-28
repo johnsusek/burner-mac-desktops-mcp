@@ -181,6 +181,9 @@ EOF
   # Keyboards, mice and trackpads are shared by every session, and each session writes its account's input settings
   # to them when it starts, so the account gets the owner's settings (on stdin) before it logs in.
   sudo -u "$NAME" "$OWNER_FILES/BurnerAgent.app/Contents/MacOS/BurnerAgent" --write-inputs "$home"
+  # The commands above start the account's cfprefsd, which would write its older copy of the settings over these
+  # files at login, so it goes and the next one reads them.
+  launchctl print "gui/$uid" >/dev/null 2>&1 || pkill -U "$uid" -x cfprefsd || true
 
   if launchctl print "gui/$uid" >/dev/null 2>&1; then launchctl bootstrap "gui/$uid" "$plist"; fi
   echo "set up $NAME for uid $OWNER"

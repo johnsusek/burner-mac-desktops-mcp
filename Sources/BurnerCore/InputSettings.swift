@@ -53,7 +53,7 @@ public enum InputSettings {
   }
 
   // Writes a snapshot straight into a logged-out account's preference files, which account.sh does as that account
-  // before its first login, when no cfprefsd of that account is running to go through.
+  // before its first login. account.sh then stops the account's cfprefsd, which would otherwise keep its older copy.
   public static func write(_ snapshot: Data, home: String) throws {
     let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
     defer { IOObjectRelease(entry) }

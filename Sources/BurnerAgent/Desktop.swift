@@ -10,18 +10,22 @@ func bareDesktop() async throws -> String {
     waited += 1
   }
 
-  for (key, value) in [("persistent-apps", "-array"), ("persistent-others", "-array")] {
-    let result = try await runProcess("/usr/bin/defaults", ["write", "com.apple.dock", key, value])
-    guard result.status == 0 else { throw CommandError("could not write the Dock's \(key): \(result.output)") }
-  }
-
   let recents = try await runProcess("/usr/bin/defaults", ["write", "com.apple.dock", "show-recents", "-bool", "false"])
   guard recents.status == 0 else { throw CommandError("could not write the Dock's show-recents: \(recents.output)") }
-  _ = try await runProcess("/usr/bin/killall", ["Dock"])
-  try await Task.sleep(for: .seconds(3))
-  let count = try await dockAppCount()
-  guard count == 0 else { throw CommandError("the Dock filled itself in again with \(count) apps") }
-  return "emptied the Dock, \(try setWallpaper())"
+
+  // A Dock restarted before its first launch is over fills itself in once more, so this empties it until that holds.
+  for _ in 0..<3 {
+    for (key, value) in [("persistent-apps", "-array"), ("persistent-others", "-array")] {
+      let result = try await runProcess("/usr/bin/defaults", ["write", "com.apple.dock", key, value])
+      guard result.status == 0 else { throw CommandError("could not write the Dock's \(key): \(result.output)") }
+    }
+
+    _ = try await runProcess("/usr/bin/killall", ["Dock"])
+    try await Task.sleep(for: .seconds(3))
+    if try await dockAppCount() == 0 { return "emptied the Dock, \(try setWallpaper())" }
+  }
+
+  throw CommandError("the Dock filled itself in again with \(try await dockAppCount()) apps")
 }
 
 func dockAppCount() async throws -> Int {
