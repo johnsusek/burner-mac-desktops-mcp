@@ -7,7 +7,3 @@ updates:
     groups:
       swift:
         patterns: ["*"]
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly

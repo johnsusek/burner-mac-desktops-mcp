@@ -20,7 +20,7 @@ burner --- JSON over a Unix socket ----> BurnerAgent (LaunchAgent, Accessibility
 | `BurnerCore` (`Sources/BurnerCore`) | Linked into both programs | Socket protocol, coordinates, command limits and input settings |
 | `BurnerShared` (`Sources/BurnerShared`) | Linked into the client and other Swift apps | Socket client, account management, Screen Sharing and captures |
 | `account.sh` | Root, through sudo | Root half of `create`, `setup` and `delete` |
-| `scripts/bundle.sh` | Your account or CI | Builds and signs `BurnerAgent.app` with the client and `account.sh` inside |
+| `scripts/bundle.sh` | Your account | Builds and signs `BurnerAgent.app` with the client and `account.sh` inside |
 
 The Swift package exposes one product, the `BurnerShared` library. The `burner` and `BurnerAgent` executables are package targets.
 
@@ -40,9 +40,9 @@ The client installs the rest from the app it runs inside:
 
 ## Release
 
-`scripts/release.sh X.Y.Z` sets the version in `Agent/Info.plist`, commits, tags and pushes. It needs release notes committed at `docs/releases/X.Y.Z.md`. The Release workflow then builds a universal app, notarizes and staples it, publishes the zip with a checksum and an attestation, and writes `scripts/burner.rb` with the new version and checksum to the `johnsusek/tap` cask. Running the workflow by hand from a branch does everything up to publishing.
+`scripts/release.sh X.Y.Z` runs on the maintainer's Mac. It sets the version in `Agent/Info.plist`, builds a universal app, notarizes and staples it, then commits, tags and pushes. It publishes the zip and a checksum as a GitHub release and writes `scripts/burner.rb` with the new version and checksum to the `johnsusek/tap` cask. `--no-publish` stops once the zip and cask are built.
 
-It reads these repository secrets: `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `APP_STORE_CONNECT_PRIVATE_KEY`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` and `TAP_TOKEN`.
+It needs release notes committed at `docs/releases/X.Y.Z.md`, a Developer ID Application identity in the keychain, `gh` logged in, and notary credentials saved with `xcrun notarytool store-credentials`, in the profile `NOTARY_PROFILE` names (`SafariPilot` by default).
 
 ## Command reference
 
