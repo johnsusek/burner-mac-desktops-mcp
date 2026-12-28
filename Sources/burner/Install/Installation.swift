@@ -52,17 +52,19 @@ enum Installation {
     guard publishedBuild != build else { return }
     let staged = "\(ownerFiles)/.BurnerAgent-new.app"
     if FileManager.default.fileExists(atPath: staged) { try FileManager.default.removeItem(atPath: staged) }
-    // A quarantined agent would wait on a first-launch dialog in a session nobody is watching, and ditto drops the
-    // flag only when it skips every extended attribute.
-    let copy = Process()
-    copy.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-    copy.arguments = ["--noextattr", "--noqtn", bundle.path, staged]
-    try copy.run()
-    copy.waitUntilExit()
-    guard copy.terminationStatus == 0 else { throw BurnerError.refused("could not copy \(bundle.path) to \(staged)") }
+    try run("/usr/bin/ditto", bundle.path, staged)
+    // A quarantined agent would wait on a first-launch dialog in a session nobody is watching. ditto keeps the flag
+    // on files even with --noqtn.
+    try run("/usr/bin/xattr", "-dr", "com.apple.quarantine", staged)
     let replaces = FileManager.default.fileExists(atPath: published)
     guard renamex_np(staged, published, replaces ? UInt32(RENAME_SWAP) : 0) == 0 else { throw BurnerError.refused("could not publish \(published): \(String(cString: strerror(errno)))") }
     if replaces { try FileManager.default.removeItem(atPath: staged) }
+  }
+
+  private static func run(_ tool: String, _ arguments: String...) throws {
+    let process = try Process.run(URL(fileURLWithPath: tool), arguments: arguments)
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { throw BurnerError.refused("\(tool) \(arguments.joined(separator: " ")) failed (exit \(process.terminationStatus))") }
   }
 
   private static func requireBundle() throws -> URL {
