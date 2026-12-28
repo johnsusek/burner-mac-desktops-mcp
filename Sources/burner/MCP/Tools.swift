@@ -35,6 +35,7 @@ func burnerTool(_ name: String, _ description: String, _ properties: ToolInput =
   return ToolDefinition(tool: tool) { input in
     let user = try await pickUser(input["user"]?.stringValue)
     let claimed = try Claims.claim(user)
+    if !["logout", "update"].contains(name) { try await AgentUpdates.shared.refresh(user) }
     let output = try await run(input, user)
     return claimed ? [reply("claimed \(user)")] + output : output
   }
@@ -97,7 +98,7 @@ let tools: [ToolDefinition] = [
   burnerTool("logout", "Quits every app in the burner account and logs it out.", annotations: destructive) { _, user in
     [reply(try await Burner.logout(user: user))]
   },
-  agent("update", "Replaces the burner account's agent with the one build.sh last published.", annotations: idempotent),
+  agent("update", "Reinstalls and restarts the burner account's agent.", annotations: idempotent),
   agent("display", "Reports the burner user, whether its agent may post events, and each display's origin, size in points and scale.", annotations: readOnly),
   shotTool,
   streamTool,

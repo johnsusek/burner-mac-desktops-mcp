@@ -3,7 +3,7 @@ import Foundation
 
 // The brightness daemon keeps Night Shift, True Tone and auto-brightness per account and switches to the profile of
 // whichever account logged in last, so a burner login leaves a new account's defaults on the owner's display. A login
-// reads the values in effect first and writes them back after, into the profile the daemon uses by then.
+// reads the values in effect first and writes them back as soon as they change, into the profile the daemon uses by then.
 struct DisplaySettings: Equatable {
   var mode: Int32
   // From hour, from minute, to hour, to minute.
@@ -85,6 +85,14 @@ struct DisplaySettings: Equatable {
     if let autoBrightness {
       let system = try Self.client("BrightnessSystemClient")
       try Self.call(system, "setProperty:forKey:", PropertySetter.self) { $0(system, $1, NSNumber(value: autoBrightness), Self.autoBrightnessKey as NSString) }
+    }
+  }
+
+  // Writes these settings back each time the daemon swaps in another account's, until cancelled.
+  func hold() async throws {
+    while true {
+      if try Self.read() != self { try write() }
+      try await Task.sleep(for: .milliseconds(50))
     }
   }
 

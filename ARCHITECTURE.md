@@ -20,17 +20,29 @@ burner --- JSON over a Unix socket ----> BurnerAgent (LaunchAgent, Accessibility
 | `BurnerCore` (`Sources/BurnerCore`) | Linked into both programs | Socket protocol, coordinates, command limits and input settings |
 | `BurnerShared` (`Sources/BurnerShared`) | Linked into the client and other Swift apps | Socket client, account management, Screen Sharing and captures |
 | `account.sh` | Root, through sudo | Root half of `create`, `setup` and `delete` |
-| `build.sh` | Your account | Installs the client and deploys changed agent builds |
+| `scripts/bundle.sh` | Your account or CI | Builds and signs `BurnerAgent.app` with the client and `account.sh` inside |
 
 The Swift package exposes one product, the `BurnerShared` library. The `burner` and `BurnerAgent` executables are package targets.
 
 ## Build
 
-`build.sh` runs `swift build -c release`, signs the client and installs it at `~/.local/bin/burner`. It uses `$BURNER_IDENTITY` or the first Developer ID Application identity in the keychain. When `account.sh` changes, it installs the script to `/usr/local/libexec/burner` through `sudo`, owned by root with mode 755.
+`scripts/bundle.sh` makes one signed `BurnerAgent.app`, with the agent in `Contents/MacOS`, the client in `Contents/Helpers/burner` and `account.sh` in `Contents/Resources`. It signs with `$BURNER_IDENTITY` or the first Developer ID Application identity in the keychain. `build.sh` puts the app in `~/.local/libexec/burner` and links the client at `~/.local/bin/burner`; the Homebrew cask keeps it in the Caskroom and links the client in Homebrew's `bin`.
 
-The script compares the agent executable, `Agent/Info.plist`, `Agent/AppIcon.icon` and signing identity with the last deployment. If any changed, it signs and publishes `BurnerAgent.app`. It updates each responsive agent and checks for an answer after the restart. For accounts with an unavailable agent, the script prints the manual update command.
+`BurnerAgentBuild` in the app's `Info.plist` is a hash of the agent executable, `Agent/Info.plist`, `Agent/AppIcon.icon` and the signing identity, so a build that changes only the client doesn't restart any agent.
 
-`burner users --status` writes four tab-separated fields per account. The fields are the short account name, GUI session (`present` or `absent`), agent status (`ready` or `unavailable`) and MCP claim (`free` or `claimed`).
+## Install and update
+
+The client installs the rest from the app it runs inside:
+
+- `create`, `setup` and `delete` copy `account.sh` to `/usr/local/libexec/burner` through `sudo` when it differs from the installed copy, owned by root with mode 755 and without the quarantine flag. They run `account.sh prepare` when the shared folder isn't set up yet.
+- `create`, `setup`, `mcp` at launch (once a burner account exists) and every session command except `logout`, `tunnel` and `vnc` publish the app to `/Users/Shared/burner/owner-files` when its `BurnerAgentBuild` differs from the published one. The copy drops the quarantine flag, because Gatekeeper would otherwise hold the agent behind a dialog in a session nobody sees.
+- The first time a client process uses an account, it asks the agent for its build and runs `update` if that isn't the published one. An upgrade therefore leaves accounts alone until someone uses them.
+
+## Release
+
+`scripts/release.sh X.Y.Z` sets the version in `Agent/Info.plist`, commits, tags and pushes. It needs release notes committed at `docs/releases/X.Y.Z.md`. The Release workflow then builds a universal app, notarizes and staples it, publishes the zip with a checksum and an attestation, and writes `scripts/burner.rb` with the new version and checksum to the `johnsusek/tap` cask. Running the workflow by hand from a branch does everything up to publishing.
+
+It reads these repository secrets: `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `APP_STORE_CONNECT_PRIVATE_KEY`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` and `TAP_TOKEN`.
 
 ## Command reference
 
@@ -41,6 +53,7 @@ burner <command> [USER] [args]
 - `USER` comes right after the command, as in `burner shot bench --1x`. It can be left out while exactly one burner account exists.
 - A first argument that matches a burner account's name is always read as `USER`. If the text, app or command you pass is itself an account's name, give `USER` as well: `burner type bench bench` types "bench".
 - `-h`, `--help` or `help` print usage and exit with status 2.
+- `version` or `--version` prints burner's version.
 - Errors print `burner: <message>` on stderr and exit with status 1.
 
 ### Account commands
@@ -55,6 +68,8 @@ These run in your account and work while the burner account is logged out. `crea
 | `delete USER` | Logs out and deletes a burner account and its home folder (sudo in the terminal) |
 
 `USER` must match `[a-z_][a-z0-9_]{0,30}` and cannot be the account running burner.
+
+`users --status` writes four tab-separated fields per account: the short account name, GUI session (`present` or `absent`), agent status (`ready` or `unavailable`) and MCP claim (`free` or `claimed`).
 
 ### Session commands
 
@@ -136,9 +151,10 @@ pixel px,py is point 0 + px/2, 0 + py/2
 - Refuses unless the published agent has Accessibility, which it checks by opening the agent with `--check-access` through LaunchServices, so the grant read is the agent's own
 - Generates a random 24-character password and stores it in your login keychain (service `burner-vnc`, account `USER`)
 - Runs `sudo account.sh create` in the current terminal, where you type your password. Without a controlling terminal the command refuses before doing anything
-- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burneraccounts` groups, creating `burnerstage` if needed
+- Creates a standard account with `sysadminctl` (an admin account with `--admin`), sets its password, creates its home folder, and adds it to the `com.apple.access_screensharing` and `burneraccounts` groups (creating the second if needed)
 - Pre-writes `com.apple.SetupAssistant` keys and `~/.skipbuddy` as the new account, so the first login skips Setup Assistant
 - Writes `com.apple.WindowManager` (no desktop widgets) the same way
+- Copies your `CBUser-<uuid>` entry in root's `com.apple.CoreBrightness` preferences to the new account's, so its first login puts your Night Shift and True Tone settings on the display instead of a new account's defaults
 - Runs setup (below), logs the account in over Screen Sharing, and presses ctrl-option-cmd-D once to turn Do Not Disturb on, then has the agent empty the Dock (which fills itself in on its first launch, so it can't be set beforehand) and set a black wallpaper
 - Removes the keychain item again if `account.sh` fails
 
@@ -241,7 +257,7 @@ Keyboards, mice and trackpads are shared by every session, and each session writ
 After a burner login, the Mac's console user is the burner account: loginwindow sets `State:/Users/ConsoleUser` on every login, including Screen Sharing ones, and root can't set it back because only loginwindow and logind hold the entitlement to write that key. `corebrightnessd` stores Night Shift, True Tone and auto-brightness per account and loads the console user's profile, so a login would leave a new account's defaults on your display.
 
 - Before the login, the client reads the values in effect through the private CoreBrightness clients (`CBBlueLightClient`, `CBTrueToneClient`, `BrightnessSystemClient`). For Night Shift that is the mode, schedule, strength and whether it is on.
-- Once the account's agent answers, the client writes them into the profile the daemon uses by then, and reads them again to check they held.
+- During the login, the client checks them every 50 ms and writes them into the profile the daemon uses by then whenever they differ. Once the account's agent answers, it reads them again to check they held.
 - The login output says `kept Night Shift, True Tone and auto-brightness`, or `could not keep` them with the reason. The login continues either way.
 - Changes you make in System Settings while a burner account is the console user are saved to that account's profile.
 - Other daemons that follow the console user, such as `sharingd` (AirDrop, Handoff) and `bluetoothd`, are not handled.
@@ -324,7 +340,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 ### Socket
 
-- `account.sh` makes `/Users/Shared/burner` belong to root, mode 755, before every action (and `build.sh` runs `sudo account.sh prepare` when it doesn't yet). Nobody else can put an entry there, so no one can plant a link where root later makes an account's folder, and because `/Users/Shared` is sticky, no one but root can swap the folder itself. A shared folder root doesn't own is moved aside rather than adopted, and ACLs come off it, `owner-files` and each account's folder.
+- `account.sh` makes `/Users/Shared/burner` belong to root, mode 755, before every action (and the client runs `sudo account.sh prepare` when it doesn't yet). Nobody else can put an entry there, so no one can plant a link where root later makes an account's folder, and because `/Users/Shared` is sticky, no one but root can swap the folder itself. A shared folder root doesn't own is moved aside rather than adopted, and ACLs come off it, `owner-files` and each account's folder.
 - Inside it, `owner-files` belongs to your account and holds the published agent and the `drop` folder.
 - `account.sh setup` gives each burner account a folder in the shared folder that only that account can write, so no other account can put a socket where its agent's should be.
 - It starts the agent with `--allow-uid` set to the uid that ran sudo.
@@ -340,7 +356,7 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 ### Accounts
 
-- Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The MCP server never runs them; its account tools only return the command.
+- Root steps run through `sudo` in the terminal that ran the command, so a person types the password. The prompt names burner, the action and the account. `burner` refuses to run as root itself, apart from `version` and help. The MCP server never runs them; its account tools only return the command.
 - `sudo` runs `/usr/local/libexec/burner/account.sh`, which only root can change. Before running it, the client checks that the script and every folder above it belong to root and that neither group nor others can write them, and refuses otherwise.
 - `account.sh` and the client both require account names matching `[a-z_][a-z0-9_]{0,30}`, and `account.sh` refuses your own account name.
 - `account.sh` writes inside a burner account's home only as that account (`sudo -u`), so a link the account planted there can't aim a root write at another file.
@@ -361,7 +377,8 @@ Releasing the `Viewer` closes the connection, which detaches it.
 
 | Path | Account | Contents |
 | --- | --- | --- |
-| `~/.local/bin/burner` | You | Client |
+| `~/.local/libexec/burner/BurnerAgent.app` | You | The app, when built from source |
+| `~/.local/bin/burner` | You | Link to the client in it |
 | `/usr/local/libexec/burner/account.sh` | Root | Root script |
 | `/Users/Shared/burner/` | Root | Shared folder |
 | `/Users/Shared/burner/owner-files/BurnerAgent.app` | You (published) | Agent copied into burner accounts |
@@ -391,4 +408,4 @@ Releasing the `Viewer` closes the connection, which detaches it.
 | `could not keep Night Shift, True Tone and auto-brightness (...)` | A CoreBrightness call failed on this macOS; set them again in System Settings > Displays |
 | `timed out after 60 seconds and was killed` | Run long `run` commands in the background with `nohup` |
 | `... is not signed like the running agent` | The published agent was signed by a different identity |
-| `USER's agent did not come back` (from `build.sh`) | See `~/Library/Logs/burner-agent.log` in that account |
+| `couldn't update USER's agent: ...` | Run `burner setup USER` to reinstall it. `~/Library/Logs/burner-agent.log` in that account may say why |

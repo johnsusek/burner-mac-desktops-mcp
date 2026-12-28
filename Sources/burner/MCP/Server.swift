@@ -3,7 +3,7 @@ import BurnerShared
 
 // `burner mcp`: the commands as MCP tools over stdio, where stdout carries only the protocol.
 func serveMCP() async throws {
-  let server = Server(name: "burner", version: "1.0.0", instructions: instructions, capabilities: .init(tools: .init(listChanged: false)))
+  let server = Server(name: "burner", version: Installation.version, instructions: instructions, capabilities: .init(tools: .init(listChanged: false)))
   await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools.map(\.tool)) }
 
   await server.withMethodHandler(CallTool.self) { params in

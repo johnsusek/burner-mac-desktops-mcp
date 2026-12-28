@@ -4,11 +4,11 @@
 
 Report vulnerabilities privately: on GitHub, open the repository's Security tab and choose **Report a vulnerability**. Don't open a public issue for a security problem.
 
-Include your macOS version, the commit you built, and the steps that reproduce the problem.
+Include your macOS version, the output of `burner version` (and the commit, if you built from source), and the steps that reproduce the problem.
 
 ## Supported versions
 
-Fixes land on `main`. There are no releases, so build from the latest commit.
+Fixes go into a new release, and only the latest release is supported. Update with `brew upgrade`.
 
 ## Scope
 

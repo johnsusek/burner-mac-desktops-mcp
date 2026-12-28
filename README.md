@@ -24,22 +24,20 @@ You can also **create and run unlimited burner accounts** - rather than only two
 
 ## Requirements
 
-- macOS 15 or later and a Swift 6 toolchain
-- A Developer ID Application signing identity in your keychain
+- macOS 15 or later
 - Screen Sharing turned on in System Settings > General > Sharing
 - An admin account that can `sudo`, and a terminal to run `create`, `setup` and `delete` in
-- `~/.local/bin` on your `PATH`
 - Every display at the same scale
 
 ## Install
 
 ```sh
-./build.sh
+brew install --cask johnsusek/tap/burner
 ```
 
-`build.sh` builds and signs the `burner` client and its agent, installs the client to `~/.local/bin/burner`, and updates the agent in every logged-in burner account. It asks for your `sudo` password when the root script that manages accounts changed. Set `BURNER_IDENTITY` to sign with an identity other than the keychain's first Developer ID Application one.
+The first `burner create` stops until you turn on BurnerAgent in System Settings > Privacy & Security > Accessibility (add `/Users/Shared/burner/owner-files/BurnerAgent.app` if it isn't listed). Then run `create` again. One approval covers every burner account.
 
-Before the first `create`, turn on BurnerAgent in System Settings > Privacy & Security > Accessibility, adding `/Users/Shared/burner/owner-files/BurnerAgent.app` if it isn't listed. One approval covers every burner account.
+After `brew upgrade`, each account gets the new agent the next time you use it.
 
 ## Burner accounts
 
@@ -75,12 +73,20 @@ Coordinates on the command line are global points, not screenshot pixels, and `s
 `burner mcp` serves the same commands as MCP tools over stdio. To add it to Claude Code for every project:
 
 ```sh
-claude mcp add -s user burner -- ~/.local/bin/burner mcp
+claude mcp add -s user burner -- "$(which burner)" mcp
 ```
 
 - Each tool takes an optional `user`. Without one, the tool uses the account its session already holds, or else a free one.
 - A session claims the account it uses. Other sessions are refused until it exits, makes no call for 15 minutes, or calls `release`.
 - `create`, `setup` and `delete` return the command for you to run in a terminal, because `sudo` asks for your password there.
+
+## Build from source
+
+```sh
+./build.sh
+```
+
+`build.sh` needs a Swift 6 toolchain, Xcode 26 or later and a Developer ID Application identity in your keychain, or another one named in `BURNER_IDENTITY`. It links the client at `~/.local/bin/burner`, so `~/.local/bin` has to be on your `PATH`.
 
 ## Documentation
 

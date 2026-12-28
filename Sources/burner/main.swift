@@ -30,12 +30,13 @@ let usage = """
     open TARGET                    open a URL, file, bundle id or app name (Electron apps get flags that keep them painting)
     run COMMAND...                 run a shell command in the burner GUI session; prints its output
     install APP                    copy an .app into the burner account's ~/Applications and relaunch it
-    update                         replace the running agent with the one published by build.sh
+    update                         reinstall and restart the agent in the burner account
     login                          log the burner account in over Screen Sharing and wait for its agent
     logout                         quit every app in the burner account and log it out
     tunnel                         print an ssh command that forwards localhost:5901 to Screen Sharing
     vnc                            print a Screen Sharing URL for the burner account, through `tunnel`
     mcp                            serve these commands as MCP tools over stdio
+    version                        print burner's version
   """
 
 func fail(_ message: String, status: Int32 = 1) -> Never {
@@ -57,8 +58,25 @@ func option(_ name: String) -> String? {
 guard let command = args.first, !["-h", "--help", "help"].contains(command) else { fail(usage, status: 2) }
 args.removeFirst()
 
+if ["version", "--version"].contains(command) {
+  print(Installation.version)
+  exit(0)
+}
+
+// Root has its own keychain, and the shared folder would end up belonging to it.
+guard geteuid() != 0 else { fail("run burner without sudo; it asks for your password when it needs to") }
+
 if command == "mcp" {
   guard args.isEmpty else { fail("usage: mcp") }
+
+  // Without a burner account there is nowhere to publish to yet, and `create` does it.
+  if !Burner.users().isEmpty {
+    do {
+      try Installation.publish()
+    } catch {
+      FileHandle.standardError.write(Data("burner: couldn't publish the agent: \(error)\n".utf8))
+    }
+  }
 
   do {
     try await serveMCP()
@@ -76,6 +94,13 @@ if ["users", "create", "setup", "delete"].contains(command) {
   guard command == "users" ? (args.isEmpty || args == ["--status"]) : args.count == 1 else { fail(command == "users" ? "usage: users [--status]" : command == "create" ? "usage: create USER [--admin]" : "usage: \(command) USER") }
 
   do {
+    if command != "users" {
+      try Burner.requireAccountName(args[0])
+      try Burner.requireTerminal("\(command) \(args[0])")
+      try Installation.installRootScript(for: command, args[0])
+      if command != "delete" { try Installation.publish() }
+    }
+
     switch command {
     case "users":
       let report = await usersReport(machineReadable: args == ["--status"])
@@ -118,6 +143,15 @@ if ["vnc", "tunnel"].contains(command) {
   guard let host = SCDynamicStoreCopyLocalHostName(nil) else { fail("this Mac has no local hostname; set one in System Settings > General > Sharing") }
   print("ssh -N -L 5901:127.0.0.1:5900 \(NSUserName())@\(host).local")
   exit(0)
+}
+
+if command != "logout" {
+  do {
+    try Installation.publish()
+    if command != "update" { try await AgentUpdates.shared.refresh(user) }
+  } catch {
+    fail("\(error)")
+  }
 }
 
 // Session commands talk to Screen Sharing from this account, so they work while the burner account is logged out.

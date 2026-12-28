@@ -63,11 +63,23 @@ extension Burner {
     // The login writes the account's saved input settings to the shared devices, so an old copy would undo changes made since.
     guard syncedDigest(user) == InputSettings.digest(try InputSettings.snapshot()) else { throw BurnerError.refused("your keyboard, mouse or trackpad settings changed since \(user) got its copy, and its login would put the old ones back on your devices; run `burner setup \(user)` first") }
     let display = Result { try DisplaySettings.read() }
-    let password = try ScreenSharing.password(user: user)
-    _ = try await offThread { try ScreenSharing.attach(user: user, password: password).capture(x: 0, y: 0, width: 64, height: 64) }
-    let report = try await waitForAgent(user: user, timeout: timeout)
     // loginwindow makes the account the console user before it starts the account's agents, and the brightness daemon
-    // loads that account's display profile within milliseconds, so the owner's settings go into that profile now.
+    // loads that account's display profile within milliseconds, seconds before the agent answers, so the owner's
+    // settings go into that profile as soon as it shows up.
+    let holding = Task { try await display.get().hold() }
+    let password = try ScreenSharing.password(user: user)
+    let report: Response?
+
+    do {
+      _ = try await offThread { try ScreenSharing.attach(user: user, password: password).capture(x: 0, y: 0, width: 64, height: 64) }
+      report = try await waitForAgent(user: user, timeout: timeout)
+    } catch {
+      holding.cancel()
+      throw error
+    }
+
+    holding.cancel()
+    _ = await holding.result
     var kept = "kept Night Shift, True Tone and auto-brightness"
 
     do {
@@ -104,6 +116,13 @@ extension Burner {
   static func requireAccessibility(user: String, report: Response) async throws {
     let missing = "accessibility (post events): false"
     guard report.output.contains(missing) else { return }
+    let restarted = try await updateAgent(user: user)
+    guard restarted.output.contains(missing) else { return }
+    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(ownerFiles)/BurnerAgent.app if it isn't listed). That grant covers every burner account. Then call login again to clear the notices.")
+  }
+
+  // Has the agent replace itself with the published one, and returns the new one's `display` report.
+  package static func updateAgent(user: String) async throws -> Response {
     let update = try await send("update", user: user)
     guard update.ok else { throw BurnerError.refused(update.output) }
     // The old agent lets the update response go out before it exits.
@@ -112,8 +131,7 @@ extension Burner {
       throw BurnerError.refused("\(user)'s agent did not come back after a restart; see ~/Library/Logs/burner-agent.log in that account")
     }
 
-    guard restarted.output.contains(missing) else { return }
-    throw BurnerError.refused("BurnerAgent can't click or type in \(user) until the person turns it on in System Settings > Privacy & Security > Accessibility, from their own account (add \(ownerFiles)/BurnerAgent.app if it isn't listed). That grant covers every burner account. Then call login again to clear the notices.")
+    return restarted
   }
 
   // Has the agent quit every app and log the burner account out, then waits for its loginwindow to go away, which

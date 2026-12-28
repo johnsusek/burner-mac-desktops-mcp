@@ -73,7 +73,7 @@ rollback() {
 # A new account, standard unless --admin, that can log in over Screen Sharing and skips Setup Assistant on its first login.
 create() {
   ! id "$NAME" >/dev/null 2>&1 || { echo "$NAME already exists"; exit 1; }
-  local password result gid version build home key
+  local password result gid version build home key from to
   password=$(sudo -u "#$OWNER" /usr/bin/security find-generic-password -s burner-vnc -a "$NAME" -w)
   # It goes into a dscl command stream below, so only the letters and digits `burner create` makes get through.
   [[ "$password" =~ ^[A-Za-z0-9]{24}$ ]] || { echo "the burner-vnc keychain item for $NAME is not 24 letters and digits"; exit 1; }
@@ -118,6 +118,12 @@ create() {
   sudo -u "$NAME" touch "$home/.skipbuddy"
   # No widgets on the desktop. The Dock can't be emptied here, because it fills itself in on its first launch.
   echo "<key>StandardHideWidgets</key><true/><key>StageManagerHideWidgets</key><true/>" | plist "$home/Library/Preferences/com.apple.WindowManager.plist"
+
+  # The brightness daemon keeps Night Shift and True Tone per account in root's preferences and puts an account's own
+  # on the shared display when it logs in, so a new account starts with a copy of the owner's instead of the defaults.
+  from=CBUser-$(dscl . -read "/Users/$(id -un "$OWNER")" GeneratedUID | awk '{ print $2 }')
+  to=CBUser-$(dscl . -read "/Users/$NAME" GeneratedUID | awk '{ print $2 }')
+  osascript -l JavaScript -e 'function run(keys) { ObjC.import("Foundation"); let store = $.NSUserDefaults.alloc.initWithSuiteName("com.apple.CoreBrightness"); let profile = store.objectForKey(keys[0]); if (profile.isNil()) throw new Error("no " + keys[0]); store.setObjectForKey(profile, keys[1]); store.synchronize }' "$from" "$to" || echo "could not copy your display settings to $NAME, so True Tone and Night Shift may flash at its first login"
   echo "created $NAME"
 }
 

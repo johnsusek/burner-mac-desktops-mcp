@@ -87,37 +87,47 @@ extension Burner {
     return "deleted \(user)"
   }
 
-  static let accountScript = "/usr/local/libexec/burner/account.sh"
+  package static let accountScript = "/usr/local/libexec/burner/account.sh"
 
   // Runs account.sh through sudo, which asks for this account's password in the terminal the command runs in. Input
   // settings go to account.sh on stdin.
   static func runAccountScript(_ action: String, _ user: String, _ options: [String] = [], inputs: Data? = nil) async throws {
     try requireAccountName(user)
-    // sudo runs whatever is at this path as root, so the script and every folder above it must be root's alone.
-    var path = accountScript
-
-    while true {
-      var info = stat()
-      guard lstat(path, &info) == 0 else { throw BurnerError.refused("\(path) is missing; run ./build.sh to install account.sh") }
-      guard info.st_uid == 0, info.st_mode & 0o022 == 0 else { throw BurnerError.refused("\(path) must belong to root and be writable only by root; run ./build.sh to reinstall account.sh") }
-      if path == "/" { break }
-      path = (path as NSString).deletingLastPathComponent
-    }
-
+    try requireRootOwned(accountScript)
     let input = FileManager.default.temporaryDirectory.appendingPathComponent("burner-\(UUID().uuidString).plist")
     try (inputs ?? Data()).write(to: input)
     defer { try? FileManager.default.removeItem(at: input) }
-    let status = try await offThread { try runInTerminal("/usr/bin/sudo", [accountScript, action, user] + options, stdin: input.path) }
+    let status = try await offThread { try sudo([accountScript, action, user] + options, to: action, user, stdin: input.path) }
     guard status == 0 else { throw BurnerError.refused("account.sh \(action) \(user) failed (exit \(status))") }
+  }
+
+  // sudo runs whatever is at this path as root, so the script and every folder above it must be root's alone.
+  package static func requireRootOwned(_ script: String) throws {
+    var path = script
+
+    while true {
+      var info = stat()
+      guard lstat(path, &info) == 0 else { throw BurnerError.refused("\(path) is missing; `burner create` and `burner setup` install it") }
+      guard info.st_uid == 0, info.st_mode & 0o022 == 0 else { throw BurnerError.refused("\(path) must belong to root and be writable only by root") }
+      if path == "/" { return }
+      path = (path as NSString).deletingLastPathComponent
+    }
   }
 
   public static func requireAccountName(_ user: String) throws {
     guard user.wholeMatch(of: #/[a-z_][a-z0-9_]{0,30}/#) != nil else { throw BurnerError.refused("not a short account name: \(user)") }
   }
 
+  // Runs a command as root. The password prompt names burner and the account command (`create`, `setup` or `delete`)
+  // it is for; sudo replaces %p with the account whose password it wants.
+  package static func sudo(_ arguments: [String], to action: String, _ user: String, stdin: String = "/dev/null") throws -> Int32 {
+    let prompt = "burner needs admin rights to \(action == "setup" ? "set up" : action) \"\(user)\".\nPassword for %p: "
+    return try runInTerminal("/usr/bin/sudo", ["-p", prompt] + arguments, stdin: stdin)
+  }
+
   // Process starts its child in a process group of its own, which the terminal treats as background, so a password
   // prompt there echoes what is typed and can't read it. posix_spawn keeps the child in this foreground group.
-  static func runInTerminal(_ path: String, _ arguments: [String], stdin: String) throws -> Int32 {
+  private static func runInTerminal(_ path: String, _ arguments: [String], stdin: String) throws -> Int32 {
     var actions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&actions)
     defer { posix_spawn_file_actions_destroy(&actions) }

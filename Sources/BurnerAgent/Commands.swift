@@ -48,6 +48,8 @@ func handle(_ request: Request) async -> Response {
   do {
     switch request.command {
     case "display": return Response(ok: true, output: displayReport())
+    // The client compares this with the published agent's and updates an agent that differs.
+    case "build": return Response(ok: true, output: Bundle.main.object(forInfoDictionaryKey: "BurnerAgentBuild") as? String ?? "")
     case "displays":
       let displays = activeDisplays().map { Display(id: $0, frame: CGDisplayBounds($0), main: CGDisplayIsMain($0) != 0) }
       return Response(ok: true, output: String(decoding: try JSONEncoder().encode(displays), as: UTF8.self))
@@ -99,7 +101,8 @@ func handle(_ request: Request) async -> Response {
 
     case "run":
       try need(args, 1, "run COMMAND")
-      let result = try await runProcess("/bin/zsh", ["-c", args[0]], timeout: 60)
+      let path = "/opt/homebrew/bin:" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+      let result = try await runProcess("/usr/bin/env", ["PATH=\(path)", "/bin/zsh", "-c", args[0]], timeout: 60)
       return Response(ok: result.status == 0, output: result.status == 0 ? result.output : "exit \(result.status)\n\(result.output)")
 
     default:
