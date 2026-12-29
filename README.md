@@ -6,6 +6,7 @@
 <h1 align="center">Burner</h1>
 </p>
 <p align="center">Background macOS desktops for agents and UI tests, <b>without a virtual machine</b></p>
+<p align="center"><a href="https://glama.ai/mcp/servers/johnsusek/burner-mac-desktops-mcp"><img src="https://glama.ai/mcp/servers/johnsusek/burner-mac-desktops-mcp/badges/score.svg" height="20" alt="Burner on Glama"></a></p>
 
 Burner creates extra user accounts on your Mac and drives their desktops in the background. Take screenshots, click, type, open apps and run shell commands in a real logged-in session while your own screen and pointer are left alone. Use it from the command line, or as an MCP server.
 
